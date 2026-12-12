@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "glyphognosis"
-version = "0.4.0"
+version = "0.5.0"
 description = "Computational research environment for analysing writing systems and testing decipherment hypotheses"
 requires-python = ">=3.10"
 license = { text = "MIT" }
@@ -18,6 +18,9 @@ glyphognosis = "glyphognosis.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+glyphognosis = ["classify/*.json"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

@@ -114,3 +114,14 @@ def test_close_relative_accepted_unrelated_rejected(tmp_path):
     rel = run_experiment(ExperimentConfig(**base, reference={"divergence": 0.15}), tmp_path / "rel")
     assert rel["solver"]["verdict"] in ("consistent", "partial")
     assert rel["metrics"]["best_hypothesis"]["type_accuracy"] >= 0.9
+
+
+def test_spelling_convention_inferred_when_withheld(tmp_path):
+    # The convention is withheld; the solver gets phonemes and must pick it by held-out fit.
+    rec = run_experiment(ExperimentConfig(seed=1, n_inscriptions=400, n_reference_texts=2000, restarts=2,
+                                          iters=20000, null_runs=4, decoy_runs=4, infer_orthography=True,
+                                          script={"orthography": "abjad"}), tmp_path)
+    inf = rec["metrics"]["orthography_inference"]
+    assert inf["true"] == "abjad" and inf["chosen"] == "abjad" and inf["determined"]
+    assert not (tmp_path / "solver_input" / "reference_text.json").exists()
+    assert (tmp_path / "evaluator" / "reference_text.json").exists()

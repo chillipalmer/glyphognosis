@@ -26,7 +26,9 @@ are in [ROADMAP.md](ROADMAP.md); measured results are in
 src/glyphognosis/
   corpus/        schema, import/export, validation, de-duplication, blinding, splits
   stats/         n-grams, entropies, positional and repetition analysis, surrogates
-  synth/         synthetic languages, spelling conventions, synthetic scripts, controls
+  spelling.py    spelling conventions (phonemes -> written units); shared by generator and solver
+  synth/         synthetic languages, synthetic scripts, controls
+  classify/      script-type features, classifier, synthetic training sets
   decipher/      unit language model, substitution solver, per-sign margins
   hypotheses/    hypothesis and evidence records
   experiments/   runner (orchestration), solver_phase (blind side), evaluator (truth side)
@@ -121,7 +123,8 @@ non-linguistic controls (power-law i.i.d., random sparse chain, positional slots
 ```
 run/
   config.json
-  solver_input/   dev.json, val.json, reference_text.json, params.json
+  solver_input/   dev.json, val.json, params.json, and either reference_text.json
+                  (convention given) or reference_phonemes.json (convention withheld)
   evaluator/      truth.json, test.json, split.json
   results/        solver_output.json, metrics.json, report.md
 ```
@@ -152,6 +155,34 @@ run/
    comparison was the gate in 0.3.0; it loses power as the corpus grows,
    because the model of the signs improves with more text.
 6. The evaluator scores every hypothesis and both baselines against truth.
+
+### Withheld spelling convention (blind level 2)
+
+With `infer_orthography`, the solver receives the candidate language as
+phonemes plus its vowel inventory, not as written units. For each hypothesis
+(alphabetic, consonant-only, CV syllabary with closing consonants dropped or
+written with an echo vowel) it spells the reference text, fits a key on dev,
+and scores val. The score is log P(cipher signs), the probability of the same
+held-out sign sequence under each hypothesis, so totals are comparable. A
+paired bootstrap over held-out units decides whether the best beats the
+runner-up; if not, the convention is reported as undetermined (the best is
+still used downstream, and the report says so). The true-convention reference
+text is written to `evaluator/` only.
+
+### Script type without a language
+
+`classify/` estimates script type from the signs alone, for corpora with no
+candidate language. Features are language-free: inventory size and its growth
+with corpus size, hapax share, entropies, rank-frequency slope, word lengths
+and their spread (when dividers exist), repeated pairs, and how the sign
+distribution at word starts and ends differs from the overall one. A
+multinomial logistic model is trained on freshly generated synthetic corpora
+of six kinds (alphabetic, consonant-only, syllabic, mixed logo-syllabic,
+logographic, non-linguistic controls) with randomised language and script
+parameters. A temperature is fitted on separate calibration languages. The
+classifier answers *undetermined* (with the candidates) when its top
+probability is below 0.8. These probabilities are calibrated on synthetic
+scripts only; nothing yet shows they transfer to real corpora.
 
 ### Verdict rules
 

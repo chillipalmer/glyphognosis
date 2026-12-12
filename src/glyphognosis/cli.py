@@ -117,9 +117,22 @@ def cmd_experiment(a) -> int:
         d.setdefault("script", {})["orthography"] = a.orthography
     if a.control:
         d["control"] = a.control
+    if a.infer_orthography:
+        d["infer_orthography"] = True
     rec = run_experiment(ExperimentConfig.from_dict(d), a.run_dir)
     print((Path(a.run_dir) / "results" / "report.md").read_text())
     return 0 if rec["solver"]["verdict"] else 1
+
+
+def cmd_classify(a) -> int:
+    from .classify.features import features
+    from .classify.model import ScriptTypeModel
+
+    feat = features(_load(a.corpus))
+    out = ScriptTypeModel.load(a.model).classify(feat)
+    out["features"] = feat
+    _dump(out)
+    return 0
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -145,7 +158,8 @@ def build_parser() -> argparse.ArgumentParser:
 
     s = sub.add_parser("synth"); s.add_argument("out_dir")
     s.add_argument("--seed", type=int, default=0); s.add_argument("--n", type=int, default=500)
-    s.add_argument("--orthography", default="alphabetic", choices=["alphabetic", "abjad", "syllabic_cv"])
+    s.add_argument("--orthography", default="alphabetic",
+                   choices=["alphabetic", "abjad", "syllabic_cv", "logographic"])
     s.add_argument("--no-dividers", action="store_true"); s.add_argument("--homophony", type=float, default=0.0)
     s.add_argument("--control", choices=["iid_powerlaw", "chain_random", "slots"])
     s.add_argument("--n-signs", type=int, default=25)
@@ -159,7 +173,13 @@ def build_parser() -> argparse.ArgumentParser:
         s.add_argument(f"--{k.replace('_', '-')}", dest=k, type=int)
     s.add_argument("--orthography", choices=["alphabetic", "abjad", "syllabic_cv"])
     s.add_argument("--control", choices=["iid_powerlaw", "chain_random", "slots"])
+    s.add_argument("--infer-orthography", action="store_true",
+                   help="withhold the spelling convention; the solver must choose it")
     s.set_defaults(fn=cmd_experiment)
+
+    s = sub.add_parser("classify", help="estimate the script type of a corpus (no language needed)")
+    s.add_argument("corpus"); s.add_argument("--model", help="model file (default: bundled model)")
+    s.set_defaults(fn=cmd_classify)
     return p
 
 

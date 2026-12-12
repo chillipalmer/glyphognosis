@@ -9,7 +9,7 @@ held-out evidence, and say plainly when the evidence is not enough.
 
 ## Status
 
-Foundation release (0.1). What works today:
+Version 0.5. What works today:
 
 - **Corpus layer**: a universal inscription schema (nested segments, explicit
   reading orders, damaged/missing/uncertain signs, alternatives, spatial boxes,
@@ -26,7 +26,15 @@ Foundation release (0.1). What works today:
 - **Blind experiments**: an isolated evaluator, a substitution solver
   (simulated annealing over a unit language model), frequency and random
   baselines, a surrogate null distribution, per-sign evidence margins, and
-  verdicts that can be *inconclusive*.
+  verdicts that can be *inconclusive*. A wrong reference language is caught
+  by comparing it with decoy languages built from its own text.
+- **Script-type detection**: from the signs alone, an estimate of whether a
+  corpus is alphabetic, consonant-only, syllabic, mixed logo-syllabic,
+  logographic or not language at all, with calibrated probabilities and an
+  *undetermined* answer when unsure. With a candidate language, the solver can
+  also choose the spelling convention itself (`--infer-orthography`).
+  Both are trained and tested on synthetic scripts only; see
+  [docs/BENCHMARKS.md](docs/BENCHMARKS.md) for where they fail.
 
 Historical corpora are not included. See [docs/ROADMAP.md](docs/ROADMAP.md).
 
@@ -49,12 +57,16 @@ glyphognosis synth out/synth --n 400 --seed 1
 glyphognosis validate out/synth/corpus.json
 glyphognosis stats out/synth/corpus.json --baselines 100
 glyphognosis repeats out/synth/corpus.json
+glyphognosis classify out/synth/corpus.json      # script type, no language needed
 
 # a complete blind experiment: generate, blind, split, solve, test against null, evaluate
 glyphognosis experiment out/run1 --seed 1
 
 # the same pipeline on a non-linguistic control should come out inconclusive
 glyphognosis experiment out/control --seed 1 --control iid_powerlaw
+
+# withhold the spelling convention: the solver must choose it
+glyphognosis experiment out/run2 --seed 1 --orthography abjad --infer-orthography
 ```
 
 Your own data: write a corpus in the JSON schema (see

@@ -73,6 +73,13 @@ few percent. Open: damage, homophony and reference-sample-size sweeps.
 accuracy; language identification returns "unknown" when the true language is
 withheld from the candidates.
 
+Status (0.5.0): script type from signs alone (six classes, calibrated,
+abstains when unsure) and spelling-convention choice with a candidate language
+are in place (BENCHMARKS.md). Open: the classifier loses accuracy on settings
+outside its training ranges (consonant-only scripts with many closed
+syllables are taken for alphabets); no "none of these" outcome for spelling
+conventions yet; nothing is calibrated on real scripts.
+
 ## M6. Mixed systems and morphology
 
 - Mixture keys: polyvalent signs, logograms, determinatives, numerals, with a

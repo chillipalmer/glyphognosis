@@ -20,7 +20,7 @@ from .orthography import to_units
 @dataclass
 class ScriptConfig:
     seed: int = 0
-    orthography: str = "alphabetic"  # alphabetic | abjad | syllabic_cv
+    orthography: str = "alphabetic"  # alphabetic | abjad | syllabic_cv | logographic
     coda: str = "drop"  # syllabic only
     word_dividers: bool = True
     p_homophone: float = 0.0  # share of units that get extra, interchangeable signs
@@ -64,6 +64,10 @@ class SyntheticBundle:
 
 
 def units_of(lang: SyntheticLanguage, w: Word, scfg: ScriptConfig) -> list[str]:
+    if scfg.orthography == "logographic":
+        # One sign per word stem plus one per ending (morpheme writing). Values are
+        # meanings, not sounds, so they are labelled by lemma and ending ids.
+        return [f"LEMMA:{w.lemma_id}"] + ([f"END:{w.suffix_id}"] if w.suffix_id is not None else [])
     return to_units(w.phonemes, scfg.orthography, lang.is_vowel, coda=scfg.coda)
 
 

@@ -56,6 +56,7 @@ class ExperimentConfig:
     stability_threshold: float = 0.8
     equivalence_tolerance: float = 0.01
     split: tuple[float, float, float] = (0.6, 0.2, 0.2)
+    infer_orthography: bool = False  # blind level 2: the solver must choose the spelling convention itself
     reference: dict[str, Any] = field(default_factory=dict)  # {} same language; {"divergence": d}; {"unrelated": True}
     control: str | None = None  # e.g. "iid_powerlaw": replace the cipher by a non-linguistic control
     evaluate_test: bool = False  # touch the held-out test set only for a final, pre-registered run
@@ -116,11 +117,20 @@ def run_experiment(cfg: ExperimentConfig, run_dir: str | Path) -> dict[str, Any]
     elif cfg.reference.get("divergence") is not None:
         ref_lang, correspondence = derive_language(bundle.language, float(cfg.reference["divergence"]), cfg.seed)
     ref = reference_text(ref_lang, cfg.n_reference_texts, scfg.orthography, coda=scfg.coda)
-    (solver_dir / "reference_text.json").write_text(json.dumps(ref))
+    if cfg.infer_orthography:
+        # Phonemic text plus the candidate language's vowel inventory: linguistic knowledge of
+        # the candidate, not of the script. The written-unit file is withheld.
+        texts = ref_lang.sample_corpus(cfg.n_reference_texts, "reference")
+        (solver_dir / "reference_phonemes.json").write_text(json.dumps(
+            {"texts": [[list(w.phonemes) for w in t] for t in texts], "vowels": sorted(ref_lang.vowels)}))
+    # The written-unit reference under the true convention. When the solver must infer the
+    # convention, this file is evaluator-only.
+    ((eval_dir if cfg.infer_orthography else solver_dir) / "reference_text.json").write_text(json.dumps(ref))
     params = {
         "seed": cfg.seed, "lm_order": cfg.lm_order, "restarts": cfg.restarts, "iters": cfg.iters,
         "t_start": cfg.t_start, "t_end": cfg.t_end, "null_runs": cfg.null_runs,
-        "use_dividers": scfg.word_dividers, "orthography": scfg.orthography,
+        "use_dividers": scfg.word_dividers,
+        "orthography": "infer" if cfg.infer_orthography else scfg.orthography,
         "stability_threshold": cfg.stability_threshold, "convergence_tolerance": cfg.convergence_tolerance,
         "margin_threshold": cfg.margin_threshold, "alpha": cfg.alpha, "null_kind": cfg.null_kind,
         "decoy_runs": cfg.decoy_runs, "language_test": cfg.language_test,
@@ -176,7 +186,12 @@ def run_experiment(cfg: ExperimentConfig, run_dir: str | Path) -> dict[str, Any]
         "determined_signs": len(det), "determined_accuracy": float(np.mean(det)) if det else None,
         "underdetermined_signs": len(und), "underdetermined_accuracy": float(np.mean(und)) if und else None,
     }
-    metrics["search_vs_model"] = _search_vs_model(solver_dir, ev, best)
+    metrics["search_vs_model"] = _search_vs_model(solver_dir, ev, best, eval_dir, out, _true_hypothesis(scfg))
+    if out.get("orthography_inference"):
+        inf = out["orthography_inference"]
+        metrics["orthography_inference"] = {"true": _true_hypothesis(scfg), "chosen": inf["chosen_hypothesis"],
+                                            "determined": inf["determined"],
+                                            "correct": inf["chosen_hypothesis"] == _true_hypothesis(scfg)}
     if cfg.evaluate_test:
         metrics["test_note"] = "test-set evaluation not yet implemented for this experiment type"
 
@@ -190,7 +205,7 @@ def run_experiment(cfg: ExperimentConfig, run_dir: str | Path) -> dict[str, Any]
                  "n_dev": len(split.dev), "n_val": len(split.val), "n_test": len(split.test),
                  "split_method": split.method, "n_signs": len(truth_values),
                  "n_phonetic_signs": sum(1 for k in truth_kind.values() if k == "phonetic")},
-        "solver": {k: out[k] for k in ("scores", "null", "decoys", "vs_unknown_language", "mean_sign_stability", "restarts_converged", "underdetermined_signs", "margin_threshold", "verdict", "verdict_reason", "lm")},
+        "solver": {k: out[k] for k in ("scores", "null", "decoys", "vs_unknown_language", "orthography_inference", "mean_sign_stability", "restarts_converged", "underdetermined_signs", "margin_threshold", "verdict", "verdict_reason", "lm")},
         "metrics": metrics,
         "elapsed_seconds": round(time.time() - t0, 2),
     }
@@ -200,7 +215,12 @@ def run_experiment(cfg: ExperimentConfig, run_dir: str | Path) -> dict[str, Any]
     return record
 
 
-def _search_vs_model(solver_dir: Path, ev: Evaluator, best: dict[str, list[str]]) -> dict[str, Any]:
+def _true_hypothesis(scfg: Any) -> str:
+    return f"{scfg.orthography}/{scfg.coda}" if scfg.orthography == "syllabic_cv" else scfg.orthography
+
+
+def _search_vs_model(solver_dir: Path, ev: Evaluator, best: dict[str, list[str]], eval_dir: Path | None = None,
+                     sol: dict[str, Any] | None = None, true_orthography: str | None = None) -> dict[str, Any]:
     """Score the true key with the solver's own model (evaluator side only).
 
     true > found  -> search error: the model prefers the truth but search missed it.
@@ -211,8 +231,14 @@ def _search_vs_model(solver_dir: Path, ev: Evaluator, best: dict[str, list[str]]
     from .solver_phase import _reference_units
 
     params = json.loads((solver_dir / "params.json").read_text())
+    ref_path = solver_dir / "reference_text.json"
+    if params.get("orthography") == "infer":
+        inf = (sol or {}).get("orthography_inference") or {}
+        if inf.get("chosen_hypothesis") != true_orthography:
+            return {"applicable": False, "reason": "solver chose a different spelling convention"}
+        ref_path = eval_dir / "reference_text.json"
     dev = CipherText.from_corpus(load_corpus(solver_dir / "dev.json"), params["use_dividers"])
-    ref = _reference_units(json.loads((solver_dir / "reference_text.json").read_text()), params["use_dividers"])
+    ref = _reference_units(json.loads(ref_path.read_text()), params["use_dividers"])
     lm = NgramLM(ref, order=params["lm_order"])
     solver = SubstitutionSolver(lm, dev.signs())
     nt = solver.table_for(dev)

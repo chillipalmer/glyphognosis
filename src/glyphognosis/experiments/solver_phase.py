@@ -148,20 +148,82 @@ def unknown_language_comparison(solver: SubstitutionSolver, key: np.ndarray, dev
                           "n-gram model of the signs fitted on dev; > 0 favours the reference language"}
 
 
+def per_unit_scores(solver: SubstitutionSolver, key: np.ndarray, val: CipherText) -> np.ndarray:
+    """Held-out cipher log-likelihood of each validation unit (word or inscription)."""
+    out = []
+    for u in val.units:
+        nt = solver.table_for(CipherText(units=[u]))
+        out.append(solver.score(key, nt, held_out=True) if nt.events else 0.0)
+    return np.array(out)
+
+
+def infer_orthography(solver_dir: Path, dev: CipherText, val: CipherText, params: dict, seed: int):
+    """Choose the spelling convention by held-out cipher likelihood.
+
+    Each hypothesis turns the candidate language's phonemic text into units
+    (letters, consonants only, or CV syllables with codas dropped or echoed),
+    fits a key on dev, and scores val. The score is log P(cipher signs), which
+    is a proper probability of the same held-out sign sequence under every
+    hypothesis, so totals are directly comparable. A paired bootstrap over
+    held-out units decides whether the best beats the runner-up; if not, the
+    script type is reported as undetermined between them (the best is still
+    used for the rest of the pipeline).
+    """
+    from ..spelling import to_units
+
+    data = json.loads((solver_dir / "reference_phonemes.json").read_text())
+    vowels = set(data["vowels"])
+    is_vowel = vowels.__contains__
+    rows = []
+    for hyp in params.get("orthography_hypotheses", ["alphabetic", "abjad", "syllabic_cv/drop", "syllabic_cv/echo"]):
+        kind, _, coda = hyp.partition("/")
+        ref = [[to_units(w, kind, is_vowel, coda=coda or "drop") for w in t] for t in data["texts"]]
+        ref_units = _reference_units(ref, params["use_dividers"])
+        lm = NgramLM(ref_units, order=params["lm_order"])
+        unit_freq = Counter(u for t in ref_units for u in t)
+        res = fit_and_score(dev, val, lm, unit_freq, dict(params, orthography=kind), seed)
+        scores = per_unit_scores(res["solver"], res["best_key"], val)
+        rows.append({"hypothesis": hyp, "kind": kind, "ref": ref, "lm": lm, "unit_freq": unit_freq, "res": res,
+                     "scores": scores, "total": float(scores.sum())})
+    rows.sort(key=lambda r: -r["total"])
+    best, second = rows[0], rows[1]
+    d = best["scores"] - second["scores"]
+    rng = np.random.default_rng(seed)
+    boots = [d[rng.integers(0, len(d), len(d))].sum() for _ in range(1000)]
+    lo, hi = np.quantile(boots, [0.025, 0.975])
+    determined = bool(lo > 0)
+    summary = {
+        "chosen": best["kind"],
+        "chosen_hypothesis": best["hypothesis"],
+        "determined": determined,
+        "runner_up": second["hypothesis"],
+        "margin_total_nats": float(d.sum()),
+        "margin_ci95": [float(lo), float(hi)],
+        "totals": {r["hypothesis"]: r["total"] for r in rows},
+        "definition": "held-out log P(cipher) under each spelling hypothesis, key fitted on dev; "
+                      "paired bootstrap over held-out units for best minus runner-up",
+    }
+    return best["ref"], best["res"], best["lm"], best["unit_freq"], summary
+
+
 def run(solver_dir: Path, out_dir: Path) -> dict[str, Any]:
     params = json.loads((solver_dir / "params.json").read_text())
     dev_c = load_corpus(solver_dir / "dev.json")
     val_c = load_corpus(solver_dir / "val.json")
-    ref = json.loads((solver_dir / "reference_text.json").read_text())
     dividers = params["use_dividers"]
     dev = CipherText.from_corpus(dev_c, use_dividers=dividers)
     val = CipherText.from_corpus(val_c, use_dividers=dividers)
-    ref_units = _reference_units(ref, dividers)
-    lm = NgramLM(ref_units, order=params["lm_order"])
-    unit_freq = Counter(u for t in ref_units for u in t)
     seed = params["seed"]
-
-    main = fit_and_score(dev, val, lm, unit_freq, params, seed)
+    ortho_inference = None
+    if params.get("orthography") == "infer":
+        ref, main, lm, unit_freq, ortho_inference = infer_orthography(solver_dir, dev, val, params, seed)
+        params = dict(params, orthography=ortho_inference["chosen"])
+    else:
+        ref = json.loads((solver_dir / "reference_text.json").read_text())
+        ref_units = _reference_units(ref, dividers)
+        lm = NgramLM(ref_units, order=params["lm_order"])
+        unit_freq = Counter(u for t in ref_units for u in t)
+        main = fit_and_score(dev, val, lm, unit_freq, params, seed)
     solver = main["solver"]
     hyps = []
     seen: set[bytes] = set()
@@ -282,6 +344,7 @@ def run(solver_dir: Path, out_dir: Path) -> dict[str, Any]:
         "null": {"kind": f"{null_kind} surrogate of dev and val cipher, same solver",
                  "val_ll_per_event": null_vals, "p_value": p_null},
         "vs_unknown_language": vs_unknown,
+        "orthography_inference": ortho_inference,
         "decoys": {"val_ll_per_event": decoy_vals, "p_value": p_decoy, "language_test": language_test,
                    "kind": "pseudo-languages: candidate's units, pair-level sound patterns, word frequencies and "
                            "word order, with every word replaced by an invented one"},

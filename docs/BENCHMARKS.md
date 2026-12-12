@@ -8,7 +8,8 @@ Settings (version 0.4.0): reference text of 3000 independently sampled
 texts, trigram unit model, 6 annealing restarts, 19 null runs on edge-aware
 first-order surrogates, 19 decoy languages (so the smallest attainable p for
 either test is 0.05), alpha 0.05, margin threshold 3 nats on held-out data.
-Script type and spelling convention are given (blind level 1).
+Script type and spelling convention are given (blind level 1), except in the
+0.5.0 sections at the end.
 
 **Read every accuracy below as an upper bound for real corpora.** Unless a
 section says otherwise the solver is given a large sample of exactly the right
@@ -40,6 +41,12 @@ language and the right script type.
 | Unrelated language | 6 | 0 positive | none |
 | Non-linguistic controls | 27 | 0 positive | none |
 | **All 141 sweep runs** | | no "consistent" verdict below 91% | 99.7% of claimed signs correct in the distance sweep |
+
+Version 0.5.0 adds script-type detection (sections at the end): from signs
+alone, 94% right on new synthetic languages in the training ranges (98% when
+it answers; it declines 13% of the time) and 86% on deliberately shifted
+settings; with a candidate language, the spelling convention was chosen
+correctly in 19 of 20 blind runs and never wrongly with confidence.
 
 ## Corpus-size sweep
 
@@ -300,6 +307,93 @@ The large damaged and polyvalent cases that 0.3.0 left inconclusive are now
 consistent. In the polyvalent case one claimed sign is wrong (a sign with two
 true values, which the model cannot represent).
 
+## Script type from signs alone (0.5.0)
+
+`python benchmarks/train_script_classifier.py OUT --train 4000 --test 2000 --install`
+
+No candidate language. Six classes: alphabetic, consonant-only (abjad),
+syllabic, mixed logo-syllabic, logographic, non-linguistic control. Every
+corpus is freshly generated with random language parameters, script
+parameters, damage and size (about 20 to 600 inscriptions). Training,
+calibration and test sets use disjoint seed ranges, so every test corpus is
+in a language the classifier has never seen. Temperature fitted on 1000
+separate calibration corpora: 0.77. The classifier answers *undetermined*
+when its top probability is below 0.8.
+
+| Test set | Corpora | Accuracy, always answering | Declines | Accuracy when it answers |
+|---|---|---|---|---|
+| New languages, training parameter ranges | 2000 | 0.943 | 13.0% | 0.980 |
+| New languages, shifted parameters | 1000 | 0.861 | 18.0% | 0.933 |
+
+"Shifted" means larger sound inventories, many more closed syllables, longer
+words and texts, partly outside anything seen in training. It is there to
+show how much the result depends on generator settings.
+
+Confusion, training ranges (rows true, columns predicted, always answering):
+
+| true \ predicted | alphabetic | abjad | syllabic | logosyllabic | logographic | non-linguistic |
+|---|---|---|---|---|---|---|
+| alphabetic | 0.97 | 0.02 | 0.01 | 0.00 | 0.00 | 0.01 |
+| abjad | 0.02 | 0.97 | 0.01 | 0.00 | 0.00 | 0.00 |
+| syllabic | 0.01 | 0.02 | 0.93 | 0.03 | 0.00 | 0.01 |
+| logosyllabic | 0.00 | 0.00 | 0.05 | 0.91 | 0.04 | 0.00 |
+| logographic | 0.00 | 0.00 | 0.00 | 0.05 | 0.95 | 0.00 |
+| non-linguistic | 0.00 | 0.02 | 0.02 | 0.02 | 0.01 | 0.94 |
+
+Confusion, shifted parameters:
+
+| true \ predicted | alphabetic | abjad | syllabic | logosyllabic | logographic | non-linguistic |
+|---|---|---|---|---|---|---|
+| alphabetic | 0.98 | 0.00 | 0.01 | 0.00 | 0.00 | 0.02 |
+| abjad | 0.31 | 0.57 | 0.04 | 0.00 | 0.00 | 0.08 |
+| syllabic | 0.00 | 0.00 | 0.80 | 0.13 | 0.00 | 0.07 |
+| logosyllabic | 0.00 | 0.00 | 0.04 | 0.94 | 0.00 | 0.02 |
+| logographic | 0.00 | 0.00 | 0.00 | 0.07 | 0.93 | 0.00 |
+| non-linguistic | 0.00 | 0.03 | 0.01 | 0.01 | 0.02 | 0.94 |
+
+Calibration of the top probability:
+
+| stated | training ranges: n, observed | shifted: n, observed |
+|---|---|---|
+| below 0.50 | 22, 0.50 | 20, 0.50 |
+| 0.50 to 0.80 | 238, 0.71 | 160, 0.54 |
+| 0.80 to 0.90 | 171, 0.89 | 64, 0.72 |
+| 0.90 to 0.97 | 316, 0.97 | 144, 0.81 |
+| 0.97 to 1.00 | 1253, 1.00 | 612, 0.98 |
+
+Reading: within the training ranges the stated probabilities are honest.
+Outside them the classifier is overconfident in the middle bins, and a
+consonant-only script whose language has many closed syllables is taken for
+an alphabet about a third of the time. Non-linguistic controls are recognised
+94% of the time in both settings, but a control mistaken for a script is
+possible (6%), so the downstream null and decoy tests remain the safeguard.
+All of this is synthetic; no real corpus has been used to check calibration.
+
+## Spelling convention with a candidate language (0.5.0)
+
+`python benchmarks/orthography_inference.py OUT --seeds 5`
+
+The convention is withheld. The solver receives the candidate language as
+phonemes, tries four conventions (alphabetic, consonant-only, CV syllabary
+with closing consonants dropped, or written with an echo vowel), and picks by
+held-out likelihood of the signs, with a paired bootstrap deciding whether
+the choice is determined. 600 inscriptions, 4 restarts, 19 null runs, 19
+decoys, right language.
+
+| true convention | runs | chosen correctly | determined | determined and wrong | final verdict consistent |
+|---|---|---|---|---|---|
+| alphabetic | 5 | 5 | 5 | 0 | 5 (all 100% right) |
+| abjad | 5 | 5 | 5 | 0 | 5 (all 100% right) |
+| syllabary, codas dropped | 5 | 4 | 4 | 0 | 0 (5 partial) |
+| syllabary, echo vowels | 5 | 5 | 4 | 0 | 3 (97% to 100% right) |
+
+The one wrong choice (codas dropped, taken for echo vowels) was reported as
+undetermined. The two syllabic conventions differ only in words with closing
+consonants, so they are the hardest pair. The partial verdicts on
+codas-dropped syllabaries are the existing syllabic weakness (search
+convergence and the reading test at this size, 82% to 95% right), not the
+convention choice. A "none of these conventions" outcome is not implemented.
+
 ## Changes and why
 
 - **0.4.0: decoy-language test.** The 0.3.0 language test compared the
@@ -330,6 +424,9 @@ true values, which the model cannot represent).
 2. **Syllabic search convergence.** Many syllabic runs stay *partial* because
    only one restart reaches the best reading.
 3. **Polyvalence is not modelled.**
-4. **Script type is still given** (blind level 1).
+4. **Script type: synthetic only.** Detection works on synthetic scripts
+   (sections above) but is overconfident outside its training ranges and has
+   not been checked on any real corpus. Spelling-convention choice has no
+   "none of these" answer.
 5. **Cost.** Each run now fits the reading 1 + 19 + 19 times; a syllabic run
    takes about 10 minutes on one core.
