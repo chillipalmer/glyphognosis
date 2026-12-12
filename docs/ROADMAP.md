@@ -73,12 +73,13 @@ few percent. Open: damage, homophony and reference-sample-size sweeps.
 accuracy; language identification returns "unknown" when the true language is
 withheld from the candidates.
 
-Status (0.5.0): script type from signs alone (six classes, calibrated,
-abstains when unsure) and spelling-convention choice with a candidate language
-are in place (BENCHMARKS.md). Open: the classifier loses accuracy on settings
-outside its training ranges (consonant-only scripts with many closed
-syllables are taken for alphabets); no "none of these" outcome for spelling
-conventions yet; nothing is calibrated on real scripts.
+Status (0.6.0): script type from signs alone (six classes, calibrated,
+declines when unsure, tested on settings never seen in training) and
+spelling-convention choice with a candidate language, including a "none of
+these" answer, are in place (BENCHMARKS.md). Open: word-sign corpora of very
+short texts are often taken for syllabaries; overconfidence under unseen
+conditions; only four conventions are tried; nothing is calibrated on real
+scripts.
 
 ## M6. Mixed systems and morphology
 

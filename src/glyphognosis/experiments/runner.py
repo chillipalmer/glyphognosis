@@ -116,7 +116,13 @@ def run_experiment(cfg: ExperimentConfig, run_dir: str | Path) -> dict[str, Any]
                                                        "words_per_text": lcfg.words_per_text}))
     elif cfg.reference.get("divergence") is not None:
         ref_lang, correspondence = derive_language(bundle.language, float(cfg.reference["divergence"]), cfg.seed)
-    ref = reference_text(ref_lang, cfg.n_reference_texts, scfg.orthography, coda=scfg.coda)
+    # Under a sound-based convention, the reference spelled the true way. A word-sign script
+    # has no such spelling; it can only be run with the convention withheld.
+    from ..spelling import ORTHOGRAPHIES
+    if scfg.orthography not in ORTHOGRAPHIES and not cfg.infer_orthography:
+        raise ValueError(f"orthography {scfg.orthography!r} needs infer_orthography (no unit spelling exists)")
+    ref = (reference_text(ref_lang, cfg.n_reference_texts, scfg.orthography, coda=scfg.coda)
+           if scfg.orthography in ORTHOGRAPHIES else None)
     if cfg.infer_orthography:
         # Phonemic text plus the candidate language's vowel inventory: linguistic knowledge of
         # the candidate, not of the script. The written-unit file is withheld.
@@ -125,7 +131,8 @@ def run_experiment(cfg: ExperimentConfig, run_dir: str | Path) -> dict[str, Any]
             {"texts": [[list(w.phonemes) for w in t] for t in texts], "vowels": sorted(ref_lang.vowels)}))
     # The written-unit reference under the true convention. When the solver must infer the
     # convention, this file is evaluator-only.
-    ((eval_dir if cfg.infer_orthography else solver_dir) / "reference_text.json").write_text(json.dumps(ref))
+    if ref is not None:
+        ((eval_dir if cfg.infer_orthography else solver_dir) / "reference_text.json").write_text(json.dumps(ref))
     params = {
         "seed": cfg.seed, "lm_order": cfg.lm_order, "restarts": cfg.restarts, "iters": cfg.iters,
         "t_start": cfg.t_start, "t_end": cfg.t_end, "null_runs": cfg.null_runs,
@@ -186,12 +193,15 @@ def run_experiment(cfg: ExperimentConfig, run_dir: str | Path) -> dict[str, Any]
         "determined_signs": len(det), "determined_accuracy": float(np.mean(det)) if det else None,
         "underdetermined_signs": len(und), "underdetermined_accuracy": float(np.mean(und)) if und else None,
     }
-    metrics["search_vs_model"] = _search_vs_model(solver_dir, ev, best, eval_dir, out, _true_hypothesis(scfg))
+    true_h = "control" if cfg.control else _true_hypothesis(scfg)
+    metrics["search_vs_model"] = _search_vs_model(solver_dir, ev, best, eval_dir, out, true_h)
     if out.get("orthography_inference"):
         inf = out["orthography_inference"]
-        metrics["orthography_inference"] = {"true": _true_hypothesis(scfg), "chosen": inf["chosen_hypothesis"],
+        metrics["orthography_inference"] = {"true": true_h, "chosen": inf["chosen_hypothesis"],
                                             "determined": inf["determined"],
-                                            "correct": inf["chosen_hypothesis"] == _true_hypothesis(scfg)}
+                                            "none_of_these": inf.get("none_of_these"),
+                                            "correct": inf["chosen_hypothesis"] == (
+                                                true_h if true_h in inf["totals"] else "none")}
     if cfg.evaluate_test:
         metrics["test_note"] = "test-set evaluation not yet implemented for this experiment type"
 

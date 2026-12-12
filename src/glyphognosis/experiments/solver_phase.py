@@ -109,6 +109,57 @@ def decoy_reference(ref: list[list[list[str]]], seed: int) -> list[list[list[str
     return [[mapping[tuple(w)] if w else [] for w in t] for t in ref]
 
 
+def decoy_test(dev: CipherText, val: CipherText, ref: list[list[list[str]]], lm: NgramLM, params: dict,
+               seed: int, observed: float, early_stop: bool = False) -> dict[str, Any]:
+    """Fit the same pipeline with decoy languages in place of the candidate.
+
+    p = (1 + decoys scoring at least the candidate) / (1 + decoys). With
+    early_stop, the run stops as soon as the test can no longer pass at
+    alpha (with 19 decoys and alpha 0.05: at the first decoy that does as
+    well as the candidate), so screening a wrong hypothesis is cheap.
+    """
+    n = params.get("decoy_runs", 19)
+    alpha = params.get("alpha", 0.05)
+    vals: list[float] = []
+    k = 0
+    for j in range(n):
+        dref = _reference_units(decoy_reference(ref, seed * 7919 + j), params["use_dividers"])
+        dlm = NgramLM(dref, order=params["lm_order"], vocab=lm.units)
+        dfreq = Counter(u for t in dref for u in t)
+        nparams = dict(params, restarts=max(2, params["restarts"] // 2))
+        r = fit_and_score(dev, val, dlm, dfreq, nparams, seed + 2000 + j)
+        vals.append(r["scores"]["val_ll_per_event"])
+        k += vals[-1] >= observed
+        if early_stop and (k + 1) / (n + 1) > alpha:
+            break
+    complete = len(vals) == n
+    p = (k + 1) / (n + 1)  # with early stopping, a lower bound on the full-run p, already above alpha
+    return {"values": vals, "p": p, "complete": complete, "passed": complete and p <= alpha and n > 0}
+
+
+def null_test(dev: CipherText, val: CipherText, lm: NgramLM, unit_freq: dict[str, int], params: dict, seed: int,
+              observed: float, early_stop: bool = False) -> dict[str, Any]:
+    """Fit the same pipeline to surrogates of the cipher (see run()); early stopping as in decoy_test."""
+    null_kind = params.get("null_kind", "chain1_edges")
+    n = params["null_runs"]
+    alpha = params.get("alpha", 0.05)
+    vals: list[float] = []
+    k = 0
+    for j in range(n):
+        rng = random.Random(f"{seed}-null-{j}")
+        sd = CipherText(units=surrogate(dev.units, null_kind, rng))
+        sv = CipherText(units=surrogate(val.units, null_kind, rng))
+        nparams = dict(params, restarts=max(2, params["restarts"] // 2))
+        r = fit_and_score(sd, sv, lm, unit_freq, nparams, seed + 1000 + j)
+        vals.append(r["scores"]["val_ll_per_event"])
+        k += vals[-1] >= observed
+        if early_stop and (k + 1) / (n + 1) > alpha:
+            break
+    complete = len(vals) == n
+    p = (k + 1) / (n + 1)
+    return {"values": vals, "p": p, "complete": complete, "passed": complete and p <= alpha and n > 0}
+
+
 def unknown_language_comparison(solver: SubstitutionSolver, key: np.ndarray, dev: CipherText, val: CipherText,
                                 order: int, n_boot: int = 1000, seed: int = 0) -> dict[str, Any]:
     """Does the candidate language explain held-out text better than no language at all?
@@ -200,10 +251,43 @@ def infer_orthography(solver_dir: Path, dev: CipherText, val: CipherText, params
         "margin_total_nats": float(d.sum()),
         "margin_ci95": [float(lo), float(hi)],
         "totals": {r["hypothesis"]: r["total"] for r in rows},
+        "totals_best_kind": best["kind"],
         "definition": "held-out log P(cipher) under each spelling hypothesis, key fitted on dev; "
                       "paired bootstrap over held-out units for best minus runner-up",
     }
-    return best["ref"], best["res"], best["lm"], best["unit_freq"], summary
+    # "None of these": a convention is supported only if, spelled that way, the candidate
+    # language beats its decoys and the fit beats the surrogate null. Screen in likelihood
+    # order; wrong ones fail fast. (A word-sign script read as a syllabary can beat the
+    # decoys, since its signs still follow the language's words, yet fail the null.)
+    alpha = params.get("alpha", 0.05)
+    chosen, screens = None, {}
+    if params.get("decoy_runs", 19) and 1 / (params.get("decoy_runs", 19) + 1) <= alpha:
+        for r in rows:
+            obs = r["res"]["scores"]["val_ll_per_event"]
+            t = decoy_test(dev, val, r["ref"], r["lm"], params, seed, obs, early_stop=True)
+            scr = {"p_decoy": t["p"], "decoys_run": len(t["values"])}
+            r["screen"] = {"decoys": t, "null": None}
+            if t["passed"] and params["null_runs"]:
+                nt = null_test(dev, val, r["lm"], r["unit_freq"], params, seed, obs, early_stop=True)
+                scr.update(p_null=nt["p"], null_runs=len(nt["values"]))
+                r["screen"]["null"] = nt
+                t = {"passed": nt["passed"]}
+            scr["passed"] = bool(t["passed"])
+            screens[r["hypothesis"]] = scr
+            if t["passed"]:
+                chosen = r
+                break
+        summary["decoy_screen"] = screens
+        summary["none_of_these"] = chosen is None
+        if chosen is not None and chosen is not best:
+            summary.update(chosen=chosen["kind"], chosen_hypothesis=chosen["hypothesis"], determined=False,
+                           note=f"{best['hypothesis']} fitted best but failed the decoy test")
+        if chosen is None:
+            summary.update(chosen=None, chosen_hypothesis="none", determined=False)
+    else:
+        summary["none_of_these"] = None  # too few decoys to screen
+    use = chosen or best
+    return use["ref"], use["res"], use["lm"], use["unit_freq"], summary, use.get("screen")
 
 
 def run(solver_dir: Path, out_dir: Path) -> dict[str, Any]:
@@ -214,10 +298,10 @@ def run(solver_dir: Path, out_dir: Path) -> dict[str, Any]:
     dev = CipherText.from_corpus(dev_c, use_dividers=dividers)
     val = CipherText.from_corpus(val_c, use_dividers=dividers)
     seed = params["seed"]
-    ortho_inference = None
+    ortho_inference, screened = None, None
     if params.get("orthography") == "infer":
-        ref, main, lm, unit_freq, ortho_inference = infer_orthography(solver_dir, dev, val, params, seed)
-        params = dict(params, orthography=ortho_inference["chosen"])
+        ref, main, lm, unit_freq, ortho_inference, screened = infer_orthography(solver_dir, dev, val, params, seed)
+        params = dict(params, orthography=ortho_inference["chosen"] or ortho_inference["totals_best_kind"])
     else:
         ref = json.loads((solver_dir / "reference_text.json").read_text())
         ref_units = _reference_units(ref, dividers)
@@ -252,28 +336,20 @@ def run(solver_dir: Path, out_dir: Path) -> dict[str, Any]:
     # positive verdict needs more than sequential regularity: non-linguistic
     # systems with strong local structure must not pass.
     null_kind = params.get("null_kind", "chain1_edges")
-    null_vals = []
-    for j in range(params["null_runs"]):
-        rng = random.Random(f"{seed}-null-{j}")
-        sd = CipherText(units=surrogate(dev.units, null_kind, rng))
-        sv = CipherText(units=surrogate(val.units, null_kind, rng))
-        nparams = dict(params, restarts=max(2, params["restarts"] // 2))
-        r = fit_and_score(sd, sv, lm, unit_freq, nparams, seed + 1000 + j)
-        null_vals.append(r["scores"]["val_ll_per_event"])
+    obs = main["scores"]["val_ll_per_event"]
+    if screened is not None and screened.get("null") is not None:
+        null_vals = screened["null"]["values"]
+    else:
+        null_vals = null_test(dev, val, lm, unit_freq, params, seed, obs)["values"]
 
     vs_unknown = unknown_language_comparison(solver, main["best_key"], dev, val, params["lm_order"], seed=seed)
 
     # Language test: does the candidate beat pseudo-languages with its own sound patterns but no real words?
-    decoy_vals = []
-    for j in range(params.get("decoy_runs", 19)):
-        dref = _reference_units(decoy_reference(ref, seed * 7919 + j), dividers)
-        dlm = NgramLM(dref, order=params["lm_order"], vocab=lm.units)
-        dfreq = Counter(u for t in dref for u in t)
-        nparams = dict(params, restarts=max(2, params["restarts"] // 2))
-        r = fit_and_score(dev, val, dlm, dfreq, nparams, seed + 2000 + j)
-        decoy_vals.append(r["scores"]["val_ll_per_event"])
+    if screened is not None:  # complete when it passed; when it failed, more decoys cannot change that
+        decoy_vals = screened["decoys"]["values"]
+    else:
+        decoy_vals = decoy_test(dev, val, ref, lm, params, seed, obs)["values"]
 
-    obs = main["scores"]["val_ll_per_event"]
     null_arr = np.array(null_vals) if null_vals else np.array([np.nan])
     exceed = int((null_arr >= obs).sum())
     p_null = (exceed + 1) / (len(null_vals) + 1) if null_vals else float("nan")
@@ -282,7 +358,13 @@ def run(solver_dir: Path, out_dir: Path) -> dict[str, Any]:
     reading_withdrawn = False
     p_decoy = ((sum(v >= obs for v in decoy_vals) + 1) / (len(decoy_vals) + 1)) if decoy_vals else 1.0
     mean_stab = float(main["stability"].mean())
-    if not null_vals or p_null > alpha:
+    if ortho_inference is not None and ortho_inference.get("none_of_these"):
+        verdict = "inconclusive"
+        reason = ("under none of the spelling conventions tried (" + ", ".join(ortho_inference["totals"])
+                  + ") does the reference language both fit held-out text better than its decoy languages "
+                  "and beat the surrogate null: the script may be written another way (for example with "
+                  "word signs), the language may be wrong, or the text may not be language")
+    elif not null_vals or p_null > alpha:
         verdict = "inconclusive"
         if null_vals and 1 / (len(null_vals) + 1) > alpha:
             reason = f"too few null runs ({len(null_vals)}) to reach alpha={alpha}; run at least {int(1 / alpha) - 1}"

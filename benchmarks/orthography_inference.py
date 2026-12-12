@@ -24,18 +24,24 @@ TRUTHS = {
     "abjad": {"orthography": "abjad"},
     "syllabic_cv/drop": {"orthography": "syllabic_cv", "coda": "drop"},
     "syllabic_cv/echo": {"orthography": "syllabic_cv", "coda": "echo"},
+    # none of the conventions tried: the right answer is "none"
+    "logographic": {"orthography": "logographic"},
+    "control/slots": None,
+    "control/iid_powerlaw": None,
 }
 
 
 def run_case(args: tuple[str, int, str]) -> dict:
     truth, seed, out = args
     name = f"{truth.replace('/', '_')}_s{seed}"
+    kw = ({"control": truth.split("/")[1]} if truth.startswith("control/") else {"script": dict(TRUTHS[truth])})
     cfg = ExperimentConfig(name=name, seed=seed, restarts=4, null_runs=19, decoy_runs=19,
-                           infer_orthography=True, script=dict(TRUTHS[truth]))
+                           infer_orthography=True, **kw)
     r = run_experiment(cfg, Path(out) / name)
     m, s = r["metrics"], r["solver"]
     inf = m["orthography_inference"]
     return {"truth": truth, "seed": seed, "chosen": inf["chosen"], "determined": inf["determined"],
+            "decoy_screen": r["solver"]["orthography_inference"].get("decoy_screen"),
             "correct": inf["correct"], "verdict": s["verdict"],
             "type_accuracy": m["best_hypothesis"]["type_accuracy"]}
 
@@ -48,12 +54,13 @@ def main() -> None:
     a = ap.parse_args()
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
-    jobs = [(t, 100 + s, str(out)) for t in TRUTHS for s in range(a.seeds)]
+    jobs = [(t, 100 + s, str(out)) for t in TRUTHS
+            for s in range(a.seeds if not t.startswith("control/") else max(1, a.seeds // 2) + 1)]
     with ProcessPoolExecutor(a.workers) as ex:
         rows = list(ex.map(run_case, jobs))
     (out / "summary.json").write_text(json.dumps(rows, indent=1))
-    lines = ["| true convention | runs | chosen correctly | determined | determined and wrong | "
-             "chosen (all runs) | verdict consistent |", "|---|---|---|---|---|---|---|"]
+    lines = ["| true convention | runs | answered correctly | determined | determined and wrong | "
+             "answers (all runs) | verdict consistent |", "|---|---|---|---|---|---|---|"]
     for t in TRUTHS:
         rs = [r for r in rows if r["truth"] == t]
         chosen = Counter(r["chosen"] for r in rs)

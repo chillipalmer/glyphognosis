@@ -125,3 +125,16 @@ def test_spelling_convention_inferred_when_withheld(tmp_path):
     assert inf["true"] == "abjad" and inf["chosen"] == "abjad" and inf["determined"]
     assert not (tmp_path / "solver_input" / "reference_text.json").exists()
     assert (tmp_path / "evaluator" / "reference_text.json").exists()
+
+
+def test_none_of_these_spellings_for_non_language(tmp_path):
+    # A non-linguistic control fits no spelling: every convention must fail the screen, cheaply.
+    rec = run_experiment(ExperimentConfig(seed=2, n_inscriptions=200, n_reference_texts=1000, restarts=2,
+                                          iters=8000, null_runs=19, decoy_runs=19, infer_orthography=True,
+                                          control="slots"), tmp_path)
+    inf = rec["solver"]["orthography_inference"]
+    assert inf["none_of_these"] and inf["chosen_hypothesis"] == "none"
+    assert all(not v["passed"] for v in inf["decoy_screen"].values())
+    assert rec["solver"]["verdict"] == "inconclusive"
+    assert rec["metrics"]["orthography_inference"]["correct"]
+    assert rec["metrics"]["margin_vs_accuracy"]["determined_signs"] == 0

@@ -36,7 +36,51 @@ FEATURE_NAMES = [
     "initial_kl",              # divergence of word/inscription-initial sign distribution from overall
     "final_kl",                # same for final position
     "adjacent_repeat",         # share of positions where a sign repeats its predecessor
+    "alt_class_share",         # token share of the smaller class in the best two-class alternation split
+    "alt_crossing",            # share of adjacent pairs that cross that split
+    "alt_gain",                # crossing share minus what random classes of the same sizes would give
 ]
+
+
+def alternation_split(units: list[list[str | None]], max_types: int = 80) -> tuple[float, float, float]:
+    """Split signs into two classes that tend to alternate (as vowels and consonants do).
+
+    Greedy: start with every sign in one class and repeatedly move the sign
+    with the strongest net adjacency to that class, while the move increases
+    the number of adjacent pairs crossing the split. Uses only adjacency
+    counts, so it is language-free. Returns (token share of the moved class,
+    crossing share, crossing share minus its expectation for random classes
+    of the same token shares).
+    """
+    uni = Counter(s for u in units for s in u if s is not None)
+    keep = [s for s, _ in uni.most_common(max_types)]
+    idx = {s: i for i, s in enumerate(keep)}
+    m = len(keep)
+    if m < 3:
+        return 0.0, 0.0, 0.0
+    A = np.zeros((m, m))
+    for u in units:
+        for a, b in zip(u, u[1:]):
+            if a is not None and b is not None and a != b and a in idx and b in idx:
+                A[idx[a], idx[b]] += 1
+                A[idx[b], idx[a]] += 1
+    total = A.sum() / 2
+    if total == 0:
+        return 0.0, 0.0, 0.0
+    sums = A.sum(axis=1).copy()
+    in_c = np.ones(m, bool)
+    while True:
+        cand = np.where(in_c, sums, -np.inf)
+        i = int(np.argmax(cand))
+        if cand[i] <= 0 or in_c.sum() <= 1:
+            break
+        in_c[i] = False
+        sums -= 2 * A[i]  # neighbours of i now gain less by moving
+    v = ~in_c
+    cross = A[v][:, in_c].sum() / total
+    freq = np.array([uni[s] for s in keep], float)
+    share = freq[v].sum() / freq.sum()
+    return float(min(share, 1 - share)), float(cross), float(cross - 2 * share * (1 - share))
 
 
 def _kl(p: Counter, q: Counter) -> float:
@@ -83,7 +127,11 @@ def features(corpus: Corpus) -> dict[str, float]:
     fin = Counter(u[-1] for u in units if u[-1] is not None)
     adj = sum(1 for q in seqs for a, b in zip(q, q[1:]) if a is not None and a == b)
     adj_tot = sum(1 for q in seqs for a, b in zip(q, q[1:]) if a is not None and b is not None)
+    alt_share, alt_cross, alt_gain = alternation_split(units)
     out = {
+        "alt_class_share": alt_share,
+        "alt_crossing": alt_cross,
+        "alt_gain": alt_gain,
         "log_tokens": math.log(max(n, 1)),
         "log_types": math.log(max(k, 1)),
         "log_types_est": math.log(max(k_est, 1)),

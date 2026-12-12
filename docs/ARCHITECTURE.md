@@ -169,17 +169,34 @@ runner-up; if not, the convention is reported as undetermined (the best is
 still used downstream, and the report says so). The true-convention reference
 text is written to `evaluator/` only.
 
+Fitting best is not enough to be accepted. Taking the conventions in order of
+held-out fit, each is screened: spelled that way, the candidate language must
+beat its decoy languages *and* the fit must beat the surrogate null (both at
+alpha). The first convention to pass is chosen. If none passes, the answer is
+**none of these**, and the verdict is inconclusive with that reason. The
+screens stop as soon as a test can no longer pass (with 19 runs and alpha
+0.05, at the first decoy or surrogate that does as well), so a wrong
+convention usually costs one or two extra fits. Both screens are needed: a
+word-sign script read as a syllabary can beat the decoys, because its signs
+still follow the language's words, yet it fails the null.
+
 ### Script type without a language
 
 `classify/` estimates script type from the signs alone, for corpora with no
 candidate language. Features are language-free: inventory size and its growth
 with corpus size, hapax share, entropies, rank-frequency slope, word lengths
 and their spread (when dividers exist), repeated pairs, and how the sign
-distribution at word starts and ends differs from the overall one. A
+distribution at word starts and ends differs from the overall one, and an
+*alternation split*: the two-class division of the signs that maximises how
+often adjacent signs fall in different classes (as vowels and consonants
+alternate), with the share of crossings beyond chance. A
 multinomial logistic model is trained on freshly generated synthetic corpora
 of six kinds (alphabetic, consonant-only, syllabic, mixed logo-syllabic,
 logographic, non-linguistic controls) with randomised language and script
-parameters. A temperature is fitted on separate calibration languages. The
+parameters over wide ranges (`classify/training.py`, "wide"). A separate
+"novel" test set varies things training never varies (formulaic texts,
+transcription errors, heavy damage, steep word-frequency curves, very short
+texts), to measure robustness rather than fit. A temperature is fitted on separate calibration languages. The
 classifier answers *undetermined* (with the candidates) when its top
 probability is below 0.8. These probabilities are calibrated on synthetic
 scripts only; nothing yet shows they transfer to real corpora.

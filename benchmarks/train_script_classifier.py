@@ -4,8 +4,9 @@
 
 Writes the model to src/glyphognosis/classify/script_type_model.json (with
 --install) and an evaluation report to OUT_DIR/script_type_eval.md. Training
-languages use seeds 0..train-1; test languages use seeds from 1,000,000 up, so
-no test language is seen in training.
+languages use seeds 0..train-1; calibration and test languages use disjoint
+seed ranges from 500,000 up, so no test language is seen in training. A model
+trained on the narrow 0.5.0 ranges is evaluated alongside for comparison.
 """
 
 from __future__ import annotations
@@ -30,7 +31,7 @@ def _chunk(args):
     return [random_sample(s, ranges=ranges) for s in range(lo, hi)]
 
 
-def build_parallel(lo: int, hi: int, workers: int, ranges: str = "train"):
+def build_parallel(lo: int, hi: int, workers: int, ranges: str = "wide"):
     step = max(1, (hi - lo) // (workers * 8))
     chunks = [(a, min(a + step, hi), ranges) for a in range(lo, hi, step)]
     with ProcessPoolExecutor(workers) as ex:
@@ -78,33 +79,61 @@ def evaluate(model: ScriptTypeModel, X, y, meta) -> str:
     return "\n".join(lines) + "\n"
 
 
+TEST_SETS = [
+    ("wide", "new languages, training ranges"),
+    ("narrow", "new languages, the 0.5.0 training ranges"),
+    ("shifted", "new languages, the 0.5.0 shifted test ranges (now inside the training ranges)"),
+    ("novel", "new languages with settings never varied in training: formulaic texts, transcription "
+              "errors, heavy damage, steep word-frequency curves, very short texts"),
+]
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("out")
-    ap.add_argument("--train", type=int, default=4000)
-    ap.add_argument("--test", type=int, default=2000)
+    ap.add_argument("--train", type=int, default=8000)
+    ap.add_argument("--test", type=int, default=1000, help="corpora per test set")
     ap.add_argument("--workers", type=int, default=4)
     ap.add_argument("--install", action="store_true", help="write the model into the package")
     a = ap.parse_args()
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
-    Xtr, ytr, _ = build_parallel(0, a.train, a.workers)
-    Xcal, ycal, _ = build_parallel(500_000, 500_000 + a.train // 4, a.workers)  # calibration languages
-    Xte, yte, mte = build_parallel(TEST_OFFSET, TEST_OFFSET + a.test, a.workers)
-    Xsh, ysh, msh = build_parallel(2 * TEST_OFFSET, 2 * TEST_OFFSET + a.test // 2, a.workers, ranges="shifted")
+    Xtr, ytr, _ = build_parallel(0, a.train, a.workers, ranges="wide")
+    Xcal, ycal, _ = build_parallel(500_000, 500_000 + a.train // 4, a.workers, ranges="wide")  # calibration languages
     model = ScriptTypeModel.fit(Xtr, ytr)
     temp = model.calibrate(Xcal, ycal)
-    model.meta = {"train_corpora": a.train, "temperature": None, "train_seeds": [0, a.train - 1], "generator": "glyphognosis.synth",
-                  "label_counts": dict(Counter(ytr))}
-    report = (f"Temperature fitted on {len(ycal)} separate calibration corpora: {temp:.2f}\n\n"
-              "## Test: new languages, same parameter ranges as training\n\n" + evaluate(model, Xte, yte, mte)
-              + "\n## Test: new languages with shifted parameters (larger inventories, more closed syllables, "
-                "longer words and texts)\n\n" + evaluate(model, Xsh, ysh, msh))
-    (out / "script_type_eval.md").write_text(report)
+    model.meta = {"train_corpora": a.train, "temperature": temp, "train_seeds": [0, a.train - 1],
+                  "ranges": "wide", "generator": "glyphognosis.synth", "label_counts": dict(Counter(ytr))}
+    # For comparison: the same features trained on the narrow 0.5.0 ranges only.
+    Xn, yn, _ = build_parallel(3 * TEST_OFFSET, 3 * TEST_OFFSET + a.train // 2, a.workers, ranges="narrow")
+    narrow = ScriptTypeModel.fit(Xn, yn)
+    narrow.calibrate(*build_parallel(4 * TEST_OFFSET, 4 * TEST_OFFSET + a.train // 8, a.workers, ranges="narrow")[:2])
+    report = [f"Training: {a.train} corpora, wide ranges. Temperature fitted on {len(ycal)} separate "
+              f"calibration corpora: {temp:.2f}", ""]
+    summary = []
+    for i, (name, desc) in enumerate(TEST_SETS):
+        lo = (5 + i) * TEST_OFFSET
+        X, y, m = build_parallel(lo, lo + a.test, a.workers, ranges=name)
+        report += [f"## Test: {desc}", "", evaluate(model, X, y, m)]
+        for label, mod in (("wide-trained", model), ("narrow-trained", narrow)):
+            P = mod.predict_proba(X)
+            pred = [CLASSES[j] for j in P.argmax(axis=1)]
+            keep = P.max(axis=1) >= mod.abstain_below
+            summary.append({"test": name, "model": label, "n": len(y),
+                            "accuracy": float(np.mean([p == t for p, t in zip(pred, y)])),
+                            "declines": float(1 - keep.mean()),
+                            "accuracy_when_answering": float(np.mean([p == t for p, t, k in zip(pred, y, keep) if k]))
+                            if keep.any() else None})
+    lines = ["| test set | model | corpora | accuracy | declines | accuracy when answering |", "|---|---|---|---|---|---|"]
+    lines += [f"| {r['test']} | {r['model']} | {r['n']} | {r['accuracy']:.3f} | {r['declines']:.3f} | "
+              f"{r['accuracy_when_answering']:.3f} |" for r in summary]
+    text = "\n".join(["## Summary", ""] + lines + [""] + report)
+    (out / "script_type_eval.md").write_text(text)
+    (out / "summary.json").write_text(json.dumps(summary, indent=1))
     model.save(out / "script_type_model.json")
     if a.install:
         model.save(Path(__file__).resolve().parents[1] / "src/glyphognosis/classify/script_type_model.json")
-    print(report)
+    print(text)
 
 
 if __name__ == "__main__":
