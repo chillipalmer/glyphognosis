@@ -52,6 +52,7 @@ def run_case(args: tuple[str, str]) -> dict:
         "val_ll": s["scores"]["val_ll_per_event"],
         "null_mean": sum(s["null"]["val_ll_per_event"]) / max(1, len(s["null"]["val_ll_per_event"])),
         "p": s["null"]["p_value"],
+        "p_decoy": s["decoys"]["p_value"],
         "converged": s["restarts_converged"],
         "diagnosis": m["search_vs_model"].get("diagnosis", "n/a"),
         "gap_nats": m["search_vs_model"].get("gap_total_nats"),
@@ -75,13 +76,13 @@ def main() -> None:
     Path(a.out).mkdir(parents=True, exist_ok=True)
     (Path(a.out) / "summary.json").write_text(json.dumps(rows, indent=1, default=float))
     head = ("| case | verdict | sign acc | token acc | freq baseline | random | signs | determined (acc) "
-            "| val ll/event | null mean | p | converged restarts | true-key gap (nats) |")
-    lines = [head, "|" + "---|" * 13]
+            "| val ll/event | null mean | p null | p decoys | converged restarts | true-key gap (nats) |")
+    lines = [head, "|" + "---|" * 14]
     for r in rows:
         lines.append(f"| {r['case']} | {r['verdict']} | {fmt(r['accuracy'])} | {fmt(r['token_accuracy'])} | "
                      f"{fmt(r['freq_baseline'])} | {fmt(r['random_baseline'])} | {r['signs']} | "
                      f"{r['determined']} ({fmt(r['determined_acc'])}) | {fmt(r['val_ll'])} | {fmt(r['null_mean'])} | "
-                     f"{fmt(r['p'], 3)} | {r['converged']}/6 | {fmt(r['gap_nats'], 1)} |")
+                     f"{fmt(r['p'], 3)} | {fmt(r['p_decoy'], 3)} | {r['converged']}/6 | {fmt(r['gap_nats'], 1)} |")
     (Path(a.out) / "summary.md").write_text("\n".join(lines) + "\n")
     print("\n".join(lines))
 

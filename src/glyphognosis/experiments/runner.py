@@ -50,6 +50,8 @@ class ExperimentConfig:
     margin_threshold: float = 3.0  # nats; below this a sign value is reported as underdetermined
     margin_split: str = "val"  # data on which margins are measured: "val" (held-out) or "dev"
     alpha: float = 0.05
+    decoy_runs: int = 19
+    language_test: str = "decoys"  # "decoys" | "unknown_model" | "none"
     null_kind: str = "chain1_edges"  # surrogate used for the null; see stats.baselines
     stability_threshold: float = 0.8
     equivalence_tolerance: float = 0.01
@@ -121,6 +123,7 @@ def run_experiment(cfg: ExperimentConfig, run_dir: str | Path) -> dict[str, Any]
         "use_dividers": scfg.word_dividers, "orthography": scfg.orthography,
         "stability_threshold": cfg.stability_threshold, "convergence_tolerance": cfg.convergence_tolerance,
         "margin_threshold": cfg.margin_threshold, "alpha": cfg.alpha, "null_kind": cfg.null_kind,
+        "decoy_runs": cfg.decoy_runs, "language_test": cfg.language_test,
         "margin_split": cfg.margin_split, "equivalence_tolerance": cfg.equivalence_tolerance,
     }
     (solver_dir / "params.json").write_text(json.dumps(params, indent=1))
@@ -187,7 +190,7 @@ def run_experiment(cfg: ExperimentConfig, run_dir: str | Path) -> dict[str, Any]
                  "n_dev": len(split.dev), "n_val": len(split.val), "n_test": len(split.test),
                  "split_method": split.method, "n_signs": len(truth_values),
                  "n_phonetic_signs": sum(1 for k in truth_kind.values() if k == "phonetic")},
-        "solver": {k: out[k] for k in ("scores", "null", "vs_unknown_language", "mean_sign_stability", "restarts_converged", "underdetermined_signs", "margin_threshold", "verdict", "verdict_reason", "lm")},
+        "solver": {k: out[k] for k in ("scores", "null", "decoys", "vs_unknown_language", "mean_sign_stability", "restarts_converged", "underdetermined_signs", "margin_threshold", "verdict", "verdict_reason", "lm")},
         "metrics": metrics,
         "elapsed_seconds": round(time.time() - t0, 2),
     }
@@ -264,6 +267,9 @@ def render_report(r: dict[str, Any]) -> str:
         f"| Random baseline | {_f(s['scores']['random_baseline_val_ll_per_event'])} |",
         f"| Null (shuffled cipher), mean of {len(s['null']['val_ll_per_event'])} | "
         f"{_f(float(np.mean(s['null']['val_ll_per_event'])) if s['null']['val_ll_per_event'] else None)} |",
+        "",
+        f"Decoy-language test: p = {_f(s['decoys']['p_value'])} over {len(s['decoys']['val_ll_per_event'])} decoys "
+        f"(mean decoy val ll/event {_f(float(np.mean(s['decoys']['val_ll_per_event'])) if s['decoys']['val_ll_per_event'] else None)}).",
         "",
         f"Advantage over an unknown-language model of the signs: "
         f"{_f(s['vs_unknown_language'].get('advantage_per_event'))} nats per event "

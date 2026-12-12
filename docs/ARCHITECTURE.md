@@ -139,19 +139,25 @@ run/
    default surrogate is a first-order chain with start and end states, so it
    keeps bigram structure and what happens at the edges of each word or
    inscription; sequential or positional regularity alone cannot pass.
-5. The solver also compares the candidate language with an *unknown-language
-   model*: an n-gram model of the signs themselves, fitted on dev. Both give
-   probabilities to the same held-out events, so the difference is a direct
-   measure of what the candidate language adds. The surrogate null asks "is
-   there structure here?"; this comparison asks "is it this language?". A wrong
-   language passes the first and fails the second (see BENCHMARKS.md).
+5. The solver then tests the language itself against *decoy languages*. Each
+   decoy is built from the candidate's own reference text: same units, same
+   word-internal sound patterns up to pairs of units, same word frequencies,
+   word order and text lengths, but every word replaced (consistently) by an
+   invented one. Each decoy goes through the same solver. The surrogate null
+   asks "is there structure here?"; the decoy test asks "is it this
+   language's vocabulary?". A wrong language passes the first and fails the
+   second (see BENCHMARKS.md).
+   The solver also reports, without gating on it, a comparison with an
+   *unknown-language model* (an n-gram model of the signs fitted on dev). That
+   comparison was the gate in 0.3.0; it loses power as the corpus grows,
+   because the model of the signs improves with more text.
 6. The evaluator scores every hypothesis and both baselines against truth.
 
 ### Verdict rules
 
 | Verdict | Condition |
 |---|---|
-| inconclusive | held-out fit does not beat the surrogate null at alpha (or too few null runs to reach alpha), **or** the reference language does not predict held-out text better than a no-language model of the signs (95% interval of the advantage includes zero) |
+| inconclusive | held-out fit does not beat the surrogate null at alpha (or too few null runs to reach alpha), **or** the reference language does not fit held-out text better than its decoy languages at alpha |
 | partial | beats the null, but fewer than two restarts reached the best score, or equally good restarts disagree |
 | consistent | beats the null and equally good restarts agree |
 

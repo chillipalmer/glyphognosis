@@ -53,11 +53,10 @@ structured sequences differ from their shuffles. *(tests/test_stats.py)*
 **Acceptance:** curves are reproducible from one command; margin bins are
 monotone in accuracy; controls stay inconclusive at every size.
 
-Status (0.3.0): size, control and language-distance sweeps are done
-(BENCHMARKS.md). Controls stay inconclusive at every size; held-out margins
-are calibrated within a few percent. Open: the language test is too cautious
-on large corpora and close relatives (decoy-language comparison planned);
-damage, homophony and reference-sample-size sweeps.
+Status (0.4.0): size, control and language-distance sweeps are done
+(BENCHMARKS.md). Controls and unrelated languages stay inconclusive at every
+size; close relatives are accepted; held-out margins are calibrated within a
+few percent. Open: damage, homophony and reference-sample-size sweeps.
 
 ## M5. Unknown script type and spelling (blind levels 2 and 3)
 
@@ -65,7 +64,10 @@ damage, homophony and reference-sample-size sweeps.
 - Model selection across alphabetic, abjad and syllabic hypotheses, with an explicit
   "none of these" outcome.
 - Multiple candidate reference languages (synthetic families with controlled
-  relatedness) and an explicit unknown-language model.
+  relatedness) and an explicit unknown-language model. Done in part: derived
+  languages, decoy-language test, unknown-language comparison (0.4.0).
+- Regular sound-correspondence modelling, so distant relatives can be read
+  and not only recognised.
 
 **Acceptance:** correct script type on synthetic sweeps above a pre-set
 accuracy; language identification returns "unknown" when the true language is

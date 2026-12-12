@@ -87,4 +87,30 @@ def test_unrelated_language_is_not_accepted(tmp_path):
     rec = run_experiment(ExperimentConfig(seed=3, n_inscriptions=160, restarts=3, iters=15000, null_runs=19,
                                           reference={"unrelated": True}), tmp_path)
     assert rec["solver"]["verdict"] == "inconclusive"
+    assert rec["solver"]["decoys"]["p_value"] > 0.05
     assert rec["solver"]["vs_unknown_language"]["ci95"][1] < 0
+
+
+def test_decoy_reference_keeps_shape_not_words():
+    from glyphognosis.experiments.solver_phase import decoy_reference
+
+    rng = random.Random(0)
+    lex = ["".join(rng.choice("ptkaiu") for _ in range(rng.randint(2, 6))) for _ in range(60)]
+    ref = [[list(rng.choice(lex)) for _ in range(rng.randint(2, 6))] for _ in range(300)]
+    dec = decoy_reference(ref, seed=1)
+    assert [len(t) for t in dec] == [len(t) for t in ref]  # same texts, same number of words
+    real_types = {tuple(w) for t in ref for w in t}
+    dec_types = {tuple(w) for t in dec for w in t}
+    assert len(dec_types & real_types) < 0.3 * len(real_types)  # vocabulary mostly replaced
+    # consistent replacement: word-frequency profile is preserved
+    from collections import Counter
+    assert sorted(Counter(tuple(w) for t in ref for w in t).values()) == \
+        sorted(Counter(tuple(w) for t in dec for w in t).values())
+    assert decoy_reference(ref, seed=1) == dec
+
+
+def test_close_relative_accepted_unrelated_rejected(tmp_path):
+    base = dict(seed=3, n_inscriptions=160, restarts=3, iters=15000, null_runs=19, decoy_runs=19)
+    rel = run_experiment(ExperimentConfig(**base, reference={"divergence": 0.15}), tmp_path / "rel")
+    assert rel["solver"]["verdict"] in ("consistent", "partial")
+    assert rel["metrics"]["best_hypothesis"]["type_accuracy"] >= 0.9

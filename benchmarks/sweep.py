@@ -92,6 +92,7 @@ def run_one(args: tuple[str, int, int, str]) -> dict:
         "determined_accuracy": m["margin_vs_accuracy"]["determined_accuracy"],
         "underdetermined": m["margin_vs_accuracy"]["underdetermined_signs"],
         "p": s["null"]["p_value"],
+        "p_decoy": s["decoys"]["p_value"],
         "vs_unknown": s["vs_unknown_language"].get("advantage_per_event"),
         "vs_unknown_ci": s["vs_unknown_language"].get("ci95"),
         "accuracy_exact": m["best_hypothesis_exact"]["type_accuracy"],
