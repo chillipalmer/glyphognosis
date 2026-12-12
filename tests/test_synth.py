@@ -61,3 +61,18 @@ def test_controls():
     for kind in ("iid_powerlaw", "chain_random", "slots"):
         c = control_corpus(kind, 30, 20, seed=0)
         assert c.inscriptions and c.provenance["kind"] == kind
+
+
+def test_derived_language_is_related_and_deterministic():
+    from glyphognosis.synth.language import derive_language
+
+    parent = SyntheticLanguage(LanguageConfig(seed=7))
+    same, corr0 = derive_language(parent, 0.0, seed=1)
+    assert all(a == b for a, b in corr0.items()) and same.stems == parent.stems
+    a, corr = derive_language(parent, 0.6, seed=1)
+    b, corr_b = derive_language(parent, 0.6, seed=1)
+    assert corr == corr_b and a.stems == b.stems
+    assert any(x != y for x, y in corr.items())
+    shifted = [tuple(corr[p] for p in st) for st in parent.stems]
+    kept = sum(s1 == s2 for s1, s2 in zip(shifted, a.stems)) / len(a.stems)
+    assert 0.5 < kept < 0.9  # about 1 - 0.5*0.6 of words survive as regular cognates

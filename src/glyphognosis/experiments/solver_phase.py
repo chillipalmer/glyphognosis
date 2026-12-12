@@ -55,6 +55,45 @@ def fit_and_score(dev: CipherText, val: CipherText, lm: NgramLM, unit_freq: dict
     }
 
 
+def unknown_language_comparison(solver: SubstitutionSolver, key: np.ndarray, dev: CipherText, val: CipherText,
+                                order: int, n_boot: int = 1000, seed: int = 0) -> dict[str, Any]:
+    """Does the candidate language explain held-out text better than no language at all?
+
+    The *unknown-language model* is an n-gram model of the signs themselves,
+    trained on the dev cipher only. Both models assign probabilities to the
+    same held-out sign n-gram events, so their log-likelihoods are directly
+    comparable. A real language identification should beat it: the
+    reference language brings knowledge the cipher alone does not contain.
+    A wrong language can still beat a shuffled cipher (the null above), but
+    should not beat this model. Uncertainty: paired bootstrap over held-out
+    units (words or inscriptions).
+    """
+    sign_lm = NgramLM([[s for s in u if s is not None] for u in dev.units], order=order, vocab=solver.signs)
+    ident = SubstitutionSolver(sign_lm, solver.signs, channel=False)
+    ident_key = ident.key_array({s: s for s in solver.signs})
+    diffs, events = [], []
+    for u in val.units:
+        ct = CipherText(units=[u])
+        nt_l, nt_u = solver.table_for(ct), ident.table_for(ct)
+        if not nt_l.events:
+            continue
+        diffs.append(solver.score(key, nt_l, held_out=True) - ident.score(ident_key, nt_u))
+        events.append(nt_l.events)
+    if not diffs:
+        return {"applicable": False}
+    d, e = np.array(diffs), np.array(events)
+    rng = np.random.default_rng(seed)
+    boots = []
+    for _ in range(n_boot):
+        idx = rng.integers(0, len(d), len(d))
+        boots.append(d[idx].sum() / e[idx].sum())
+    lo, hi = np.quantile(boots, [0.025, 0.975])
+    return {"applicable": True, "advantage_per_event": float(d.sum() / e.sum()),
+            "ci95": [float(lo), float(hi)], "units": len(d),
+            "definition": "held-out log-lik per event under (key + reference language) minus under an "
+                          "n-gram model of the signs fitted on dev; > 0 favours the reference language"}
+
+
 def run(solver_dir: Path, out_dir: Path) -> dict[str, Any]:
     params = json.loads((solver_dir / "params.json").read_text())
     dev_c = load_corpus(solver_dir / "dev.json")
@@ -96,7 +135,7 @@ def run(solver_dir: Path, out_dir: Path) -> dict[str, Any]:
     # The default null keeps first-order (bigram) structure of the cipher, so a
     # positive verdict needs more than sequential regularity: non-linguistic
     # systems with strong local structure must not pass.
-    null_kind = params.get("null_kind", "chain1")
+    null_kind = params.get("null_kind", "chain1_edges")
     null_vals = []
     for j in range(params["null_runs"]):
         rng = random.Random(f"{seed}-null-{j}")
@@ -105,6 +144,8 @@ def run(solver_dir: Path, out_dir: Path) -> dict[str, Any]:
         nparams = dict(params, restarts=max(2, params["restarts"] // 2))
         r = fit_and_score(sd, sv, lm, unit_freq, nparams, seed + 1000 + j)
         null_vals.append(r["scores"]["val_ll_per_event"])
+
+    vs_unknown = unknown_language_comparison(solver, main["best_key"], dev, val, params["lm_order"], seed=seed)
 
     obs = main["scores"]["val_ll_per_event"]
     null_arr = np.array(null_vals) if null_vals else np.array([np.nan])
@@ -118,6 +159,12 @@ def run(solver_dir: Path, out_dir: Path) -> dict[str, Any]:
             reason = f"too few null runs ({len(null_vals)}) to reach alpha={alpha}; run at least {int(1 / alpha) - 1}"
         else:
             reason = f"held-out fit is not better than fits to {null_kind} surrogates of the cipher"
+    elif vs_unknown.get("applicable") and vs_unknown["ci95"][0] <= 0:
+        verdict = "inconclusive"
+        reason = ("the cipher has structure beyond the null, but the reference language does not explain "
+                  "held-out text better than a model of the signs alone (95% interval of the advantage "
+                  f"{vs_unknown['ci95'][0]:.3f} to {vs_unknown['ci95'][1]:.3f} nats per event): no evidence "
+                  "that this is the right language")
     elif main["n_converged"] < 2:
         verdict = "partial"
         reason = ("held-out fit beats the null, but fewer than two restarts reached the best score, "
@@ -155,6 +202,7 @@ def run(solver_dir: Path, out_dir: Path) -> dict[str, Any]:
         "scores": main["scores"],
         "null": {"kind": f"{null_kind} surrogate of dev and val cipher, same solver",
                  "val_ll_per_event": null_vals, "p_value": p_null},
+        "vs_unknown_language": vs_unknown,
         "mean_sign_stability": mean_stab,
         "restarts_converged": main["n_converged"],
         "sign_margins": margins,

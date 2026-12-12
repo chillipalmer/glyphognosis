@@ -135,16 +135,23 @@ run/
 4. The solver phase reads only `solver_input/`. It fits keys on dev with
    simulated annealing (many restarts), scores them on val, computes per-sign
    margins on val (single reassignments and pairwise swaps), and repeats the full
-   procedure on bigram-preserving surrogates of the cipher to obtain a null
-   distribution. Keeping first-order structure in the null means sequential
-   regularity alone cannot pass; see BENCHMARKS.md for why this matters.
-5. The evaluator scores every hypothesis and both baselines against truth.
+   procedure on surrogates of the cipher to obtain a null distribution. The
+   default surrogate is a first-order chain with start and end states, so it
+   keeps bigram structure and what happens at the edges of each word or
+   inscription; sequential or positional regularity alone cannot pass.
+5. The solver also compares the candidate language with an *unknown-language
+   model*: an n-gram model of the signs themselves, fitted on dev. Both give
+   probabilities to the same held-out events, so the difference is a direct
+   measure of what the candidate language adds. The surrogate null asks "is
+   there structure here?"; this comparison asks "is it this language?". A wrong
+   language passes the first and fails the second (see BENCHMARKS.md).
+6. The evaluator scores every hypothesis and both baselines against truth.
 
 ### Verdict rules
 
 | Verdict | Condition |
 |---|---|
-| inconclusive | held-out fit does not beat the surrogate null at alpha (or too few null runs to reach alpha) |
+| inconclusive | held-out fit does not beat the surrogate null at alpha (or too few null runs to reach alpha), **or** the reference language does not predict held-out text better than a no-language model of the signs (95% interval of the advantage includes zero) |
 | partial | beats the null, but fewer than two restarts reached the best score, or equally good restarts disagree |
 | consistent | beats the null and equally good restarts agree |
 

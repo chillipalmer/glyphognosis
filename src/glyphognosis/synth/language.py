@@ -13,6 +13,8 @@ success can be attributed to that structure.
 
 from __future__ import annotations
 
+import copy
+import math
 import random
 from dataclasses import asdict, dataclass, field
 from typing import Any
@@ -156,3 +158,64 @@ class SyntheticLanguage:
 
     def is_vowel(self, p: str) -> bool:
         return p in self.vowels
+
+
+def derive_language(parent: SyntheticLanguage, divergence: float, seed: int) -> tuple[SyntheticLanguage, dict[str, str]]:
+    """A related language descended from ``parent``.
+
+    ``divergence`` in [0, 1] controls, together:
+
+    * regular sound changes: each phoneme shifts to another (possibly a new
+      phoneme or a merger with an existing one) with probability ``0.4 * d``;
+    * lexical replacement: a share ``0.5 * d`` of stems is replaced by new words;
+    * suffix replacement: a share ``0.5 * d`` of endings is replaced;
+    * frequency drift: word frequencies are re-weighted by noise of size ``d``.
+
+    Returns the daughter language and the regular sound correspondence
+    (parent phoneme -> daughter phoneme). The correspondence is ground truth
+    and must stay on the evaluator side.
+    """
+    rng = random.Random(f"derive-{parent.cfg.seed}-{seed}-{divergence}")
+    d = max(0.0, min(1.0, divergence))
+    child = copy.deepcopy(parent)
+    corr: dict[str, str] = {}
+    free_c = [c for c in CONSONANTS if c not in parent.consonants]
+    free_v = [v for v in VOWELS if v not in parent.vowels]
+    for group, free in ((parent.consonants, free_c), (parent.vowels, free_v)):
+        for ph in group:
+            if rng.random() < 0.4 * d:
+                pool = [x for x in group if x != ph] + free
+                new = rng.choice(pool)
+                if new in free:
+                    free.remove(new)
+                corr[ph] = new
+            else:
+                corr[ph] = ph
+    sh = lambda t: tuple(corr[p] for p in t)
+    child.consonants = sorted({corr[c] for c in parent.consonants})
+    child.vowels = sorted({corr[v] for v in parent.vowels})
+    child.c_weights = [1.0] * len(child.consonants)
+    child.v_weights = [1.0] * len(child.vowels)
+    child.stems = [sh(st) for st in parent.stems]
+    child.suffixes = [sh(sf) for sf in parent.suffixes]
+    # New words and endings are built from the daughter's own phonemes.
+    def new_stem() -> tuple[str, ...]:
+        donor = rng.choice(parent.stems)
+        out = []
+        for p in donor:
+            pool = child.vowels if p in parent.vowels else child.consonants
+            out.append(rng.choice(pool))
+        return tuple(out)
+    for i in range(len(child.stems)):
+        if rng.random() < 0.5 * d:
+            child.stems[i] = new_stem()
+    for i in range(len(child.suffixes)):
+        if rng.random() < 0.5 * d:
+            child.suffixes[i] = tuple(rng.choice(child.vowels if p in parent.vowels else child.consonants)
+                                      for p in parent.suffixes[i])
+    child.stem_weights = [w * math.exp(rng.gauss(0, 2 * d)) for w in parent.stem_weights]
+    child.formulas = [[Word(stem=sh(w.stem), suffix=sh(w.suffix), lemma_id=w.lemma_id, suffix_id=w.suffix_id)
+                       for w in f] for f in parent.formulas]
+    child.cfg = copy.deepcopy(parent.cfg)
+    child.cfg.seed = f"{parent.cfg.seed}-d{divergence}-{seed}"
+    return child, corr

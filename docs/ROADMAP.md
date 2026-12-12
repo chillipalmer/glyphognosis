@@ -53,11 +53,11 @@ structured sequences differ from their shuffles. *(tests/test_stats.py)*
 **Acceptance:** curves are reproducible from one command; margin bins are
 monotone in accuracy; controls stay inconclusive at every size.
 
-Status: the size sweep for four script types and the margin calibration are
-done (BENCHMARKS.md). Not yet met: the positional-slot control still reaches
-*partial*, controls have not been swept across sizes, and margin bins are
-not strictly monotone for the syllabary. Still to sweep: damage, homophony,
-reference-sample size and reference-language distance.
+Status (0.3.0): size, control and language-distance sweeps are done
+(BENCHMARKS.md). Controls stay inconclusive at every size; held-out margins
+are calibrated within a few percent. Open: the language test is too cautious
+on large corpora and close relatives (decoy-language comparison planned);
+damage, homophony and reference-sample-size sweeps.
 
 ## M5. Unknown script type and spelling (blind levels 2 and 3)
 

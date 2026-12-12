@@ -26,7 +26,7 @@ import numpy as np
 from .. import __version__
 from ..corpus.io import corpus_hash, load_corpus, save_corpus
 from ..corpus.transform import blind, grouped_split, subset
-from ..synth.language import LanguageConfig
+from ..synth.language import LanguageConfig, SyntheticLanguage, derive_language
 from ..synth.script import ScriptConfig, control_corpus, generate, reference_text
 from . import solver_phase
 from .evaluator import Evaluator, write_truth
@@ -50,10 +50,11 @@ class ExperimentConfig:
     margin_threshold: float = 3.0  # nats; below this a sign value is reported as underdetermined
     margin_split: str = "val"  # data on which margins are measured: "val" (held-out) or "dev"
     alpha: float = 0.05
-    null_kind: str = "chain1"  # surrogate used for the null; see stats.baselines
+    null_kind: str = "chain1_edges"  # surrogate used for the null; see stats.baselines
     stability_threshold: float = 0.8
     equivalence_tolerance: float = 0.01
     split: tuple[float, float, float] = (0.6, 0.2, 0.2)
+    reference: dict[str, Any] = field(default_factory=dict)  # {} same language; {"divergence": d}; {"unrelated": True}
     control: str | None = None  # e.g. "iid_powerlaw": replace the cipher by a non-linguistic control
     evaluate_test: bool = False  # touch the held-out test set only for a final, pre-registered run
 
@@ -105,7 +106,14 @@ def run_experiment(cfg: ExperimentConfig, run_dir: str | Path) -> dict[str, Any]
     # --- solver side --------------------------------------------------------
     save_corpus(dev, solver_dir / "dev.json")
     save_corpus(val, solver_dir / "val.json")
-    ref = reference_text(bundle.language, cfg.n_reference_texts, scfg.orthography, coda=scfg.coda)
+    ref_lang, correspondence = bundle.language, None
+    if cfg.reference.get("unrelated"):
+        ref_lang = SyntheticLanguage(LanguageConfig(**{**lcfg.to_dict(), "seed": cfg.seed + 5000,
+                                                       "stem_syllables": lcfg.stem_syllables,
+                                                       "words_per_text": lcfg.words_per_text}))
+    elif cfg.reference.get("divergence") is not None:
+        ref_lang, correspondence = derive_language(bundle.language, float(cfg.reference["divergence"]), cfg.seed)
+    ref = reference_text(ref_lang, cfg.n_reference_texts, scfg.orthography, coda=scfg.coda)
     (solver_dir / "reference_text.json").write_text(json.dumps(ref))
     params = {
         "seed": cfg.seed, "lm_order": cfg.lm_order, "restarts": cfg.restarts, "iters": cfg.iters,
@@ -119,7 +127,8 @@ def run_experiment(cfg: ExperimentConfig, run_dir: str | Path) -> dict[str, Any]
 
     # --- evaluator side ------------------------------------------------------
     write_truth(eval_dir / "truth.json", truth_values, truth_kind,
-                extra={"key": key, "language": bundle.truth.language})
+                extra={"key": key, "language": bundle.truth.language, "correspondence": correspondence,
+                       "reference": cfg.reference})
     save_corpus(test, eval_dir / "test.json")
     (eval_dir / "split.json").write_text(json.dumps(split.to_dict(), indent=1))
 
@@ -133,16 +142,21 @@ def run_experiment(cfg: ExperimentConfig, run_dir: str | Path) -> dict[str, Any]
     all_counts = dev_counts + val_counts
     best = out["hypotheses"][0]["sign_values"]
     metrics = {
-        "best_hypothesis": ev.sign_accuracy(best, all_counts),
-        "frequency_rank_baseline": ev.sign_accuracy({s: [u] for s, u in out["baseline_keys"]["frequency_rank"].items()}, all_counts),
-        "random_baseline": ev.sign_accuracy({s: [u] for s, u in out["baseline_keys"]["random"].items()}, all_counts),
+        "best_hypothesis": ev.sign_accuracy(best, all_counts, via_correspondence=True),
+        "best_hypothesis_exact": ev.sign_accuracy(best, all_counts),
+        "frequency_rank_baseline": ev.sign_accuracy({s: [u] for s, u in out["baseline_keys"]["frequency_rank"].items()},
+                                                   all_counts, via_correspondence=True),
+        "random_baseline": ev.sign_accuracy({s: [u] for s, u in out["baseline_keys"]["random"].items()}, all_counts,
+                                            via_correspondence=True),
         "all_hypotheses": [{"id": h["hypothesis_id"], "status": h["status"],
                             "val_ll_per_event": h["scores"]["val_ll_per_event"],
-                            **ev.sign_accuracy(h["sign_values"], all_counts)} for h in out["hypotheses"]],
+                            **ev.sign_accuracy(h["sign_values"], all_counts, via_correspondence=True)}
+                           for h in out["hypotheses"]],
     }
     stab = out["hypotheses"][0]["sign_stability"]
     if stab:
-        corr = {s: bool(set(best[s]) & set(ev.sign_values[s])) for s in best if ev.sign_kind.get(s) == "phonetic"}
+        corr = {s: bool(set(best[s]) & {ev.corresponding(v) for v in ev.sign_values[s]})
+                for s in best if ev.sign_kind.get(s) == "phonetic"}
         hi = [corr[s] for s in corr if stab[s] >= cfg.stability_threshold]
         lo = [corr[s] for s in corr if stab[s] < cfg.stability_threshold]
         metrics["stability_vs_accuracy"] = {
@@ -150,7 +164,8 @@ def run_experiment(cfg: ExperimentConfig, run_dir: str | Path) -> dict[str, Any]
             "unstable_signs": len(lo), "unstable_accuracy": float(np.mean(lo)) if lo else None,
         }
     margins = out["sign_margins"]
-    corr_all = {s: bool(set(best[s]) & set(ev.sign_values[s])) for s in best if ev.sign_kind.get(s) == "phonetic"}
+    corr_all = {s: bool(set(best[s]) & {ev.corresponding(v) for v in ev.sign_values[s]})
+                for s in best if ev.sign_kind.get(s) == "phonetic"}
     under = set(out["underdetermined_signs"])
     det = [corr_all[s] for s in corr_all if s not in under]
     und = [corr_all[s] for s in corr_all if s in under]
@@ -172,7 +187,7 @@ def run_experiment(cfg: ExperimentConfig, run_dir: str | Path) -> dict[str, Any]
                  "n_dev": len(split.dev), "n_val": len(split.val), "n_test": len(split.test),
                  "split_method": split.method, "n_signs": len(truth_values),
                  "n_phonetic_signs": sum(1 for k in truth_kind.values() if k == "phonetic")},
-        "solver": {k: out[k] for k in ("scores", "null", "mean_sign_stability", "restarts_converged", "underdetermined_signs", "margin_threshold", "verdict", "verdict_reason", "lm")},
+        "solver": {k: out[k] for k in ("scores", "null", "vs_unknown_language", "mean_sign_stability", "restarts_converged", "underdetermined_signs", "margin_threshold", "verdict", "verdict_reason", "lm")},
         "metrics": metrics,
         "elapsed_seconds": round(time.time() - t0, 2),
     }
@@ -200,7 +215,10 @@ def _search_vs_model(solver_dir: Path, ev: Evaluator, best: dict[str, list[str]]
     nt = solver.table_for(dev)
     if any(len(ev.sign_values.get(s, [])) != 1 for s in dev.signs()):
         return {"applicable": False, "reason": "some signs have several or no true values (polyvalence, controls)"}
-    true_map = {s: ev.sign_values[s][0] for s in dev.signs() if ev.sign_values[s][0] in lm.index}
+    true_map = {s: ev.corresponding(ev.sign_values[s][0]) for s in dev.signs()
+                if ev.corresponding(ev.sign_values[s][0]) in lm.index}
+    if ev.correspondence is None and "unrelated" in json.dumps(params.get("reference", {})):
+        return {"applicable": False, "reason": "unrelated reference language"}
     if len(true_map) < len(dev.signs()) or not nt.events:
         return {"applicable": False, "reason": "some signs have no single phonetic value in the model"}
     found = solver.score(solver.key_array({s: v[0] for s, v in best.items()}), nt) / nt.events
@@ -246,6 +264,10 @@ def render_report(r: dict[str, Any]) -> str:
         f"| Random baseline | {_f(s['scores']['random_baseline_val_ll_per_event'])} |",
         f"| Null (shuffled cipher), mean of {len(s['null']['val_ll_per_event'])} | "
         f"{_f(float(np.mean(s['null']['val_ll_per_event'])) if s['null']['val_ll_per_event'] else None)} |",
+        "",
+        f"Advantage over an unknown-language model of the signs: "
+        f"{_f(s['vs_unknown_language'].get('advantage_per_event'))} nats per event "
+        f"(95% interval {', '.join(_f(x) for x in s['vs_unknown_language'].get('ci95', [None, None]))}).",
         "",
         f"Empirical p vs null: {_f(s['null']['p_value'])}. Mean sign stability across restarts: "
         f"{_f(s['mean_sign_stability'])} among {s['restarts_converged']} restarts that reached the best score "

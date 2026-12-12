@@ -21,16 +21,31 @@ class Evaluator:
         data = json.loads(Path(truth_path).read_text(encoding="utf-8"))
         self.sign_values: dict[str, list[str]] = data["sign_values"]  # in blind IDs
         self.sign_kind: dict[str, str] = data["sign_kind"]
+        # Regular sound correspondence cipher-language phoneme -> reference-language phoneme,
+        # present when the solver was given a related language instead of the true one.
+        self.correspondence: dict[str, str] | None = data.get("correspondence")
+
+    def corresponding(self, value: str) -> str:
+        """A true unit value expressed in the reference language (phoneme by phoneme)."""
+        if not self.correspondence:
+            return value
+        return "".join(self.correspondence.get(ch, ch) for ch in value)
 
     def sign_accuracy(self, predicted: dict[str, list[str]], token_counts: Counter | None = None,
-                      kinds: tuple[str, ...] = ("phonetic",)) -> dict[str, Any]:
+                      kinds: tuple[str, ...] = ("phonetic",), via_correspondence: bool = False) -> dict[str, Any]:
         """Share of signs whose predicted value is among the true values.
+
+        With ``via_correspondence`` the true values are first mapped through the
+        sound correspondence into the reference language, which is the best a
+        solver using that reference language can do.
 
         Type-weighted over signs of the given kinds that appear in ``predicted``;
         token-weighted if ``token_counts`` (cipher sign frequencies) is given.
         """
         signs = [s for s in predicted if self.sign_kind.get(s) in kinds]
-        correct = {s: bool(set(predicted[s]) & set(self.sign_values[s])) for s in signs}
+        tv = (lambda s: {self.corresponding(v) for v in self.sign_values[s]}) if via_correspondence \
+            else (lambda s: set(self.sign_values[s]))
+        correct = {s: bool(set(predicted[s]) & tv(s)) for s in signs}
         out: dict[str, Any] = {
             "n_signs_evaluated": len(signs),
             "type_accuracy": float(np.mean(list(correct.values()))) if signs else float("nan"),

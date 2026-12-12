@@ -79,3 +79,12 @@ def test_channel_term_penalises_collapse():
     nt = solver.table_for(cipher)
     one_to_one = solver.key_array({"X": "a", "Y": "b", "Z": "a", "W": "b"})
     assert solver.channel_ll(one_to_one, nt) == pytest.approx(8 * np.log(0.5))  # 8 tokens, each unit written with 2 equally used signs
+
+
+def test_unrelated_language_is_not_accepted(tmp_path):
+    """Regression: an unrelated reference language passed the surrogate null and was
+    reported as consistent. The no-language comparison must reject it."""
+    rec = run_experiment(ExperimentConfig(seed=3, n_inscriptions=160, restarts=3, iters=15000, null_runs=19,
+                                          reference={"unrelated": True}), tmp_path)
+    assert rec["solver"]["verdict"] == "inconclusive"
+    assert rec["solver"]["vs_unknown_language"]["ci95"][1] < 0

@@ -10,7 +10,11 @@ you *which* structure the statistic is detecting:
 * ``iid_unigram``     samples i.i.d. from the corpus unigram distribution.
 * ``iid_uniform``     samples i.i.d. uniformly over the observed inventory.
 * ``chain1``         samples from the fitted first-order chain (keeps bigram
-  structure, destroys longer-range structure).
+  structure, destroys longer-range structure). Run lengths are kept.
+* ``chain1_edges``   a first-order chain that includes start and end states,
+  sampled until it ends: keeps bigram structure *and* what happens at the
+  edges of each run (which signs start and end, typical run length).
+  Run lengths become random.
 
 Caution: first-order statistics such as conditional entropy can fall in the
 same range for non-linguistic symbol systems as for writing. Matching a
@@ -26,9 +30,11 @@ from typing import Callable
 
 import numpy as np
 
-from .core import Seqs, ngram_counts, unigram_counts
+from .core import Seqs, ngram_counts, runs, unigram_counts
 
-SURROGATES = ("shuffle_within", "shuffle_global", "iid_unigram", "iid_uniform", "chain1")
+SURROGATES = ("shuffle_within", "shuffle_global", "iid_unigram", "iid_uniform", "chain1", "chain1_edges")
+
+_START, _END = "\x00start", "\x00end"
 
 
 def _mask(seq, values):
@@ -91,6 +97,30 @@ def surrogate(seqs: Seqs, kind: str, rng: random.Random) -> list[list[str | None
                     cur = rng.choices(signs, uw)[0]
                 new.append(cur)
                 prev = cur
+            out.append(new)
+        return out
+    if kind == "chain1_edges":
+        trans: dict[str, Counter] = {}
+        for seq in seqs:
+            for run in runs([seq]):
+                path = [_START, *run, _END]
+                for a, b in zip(path, path[1:]):
+                    trans.setdefault(a, Counter())[b] += 1
+        table = {a: (sorted(c), [c[k] for k in sorted(c)]) for a, c in trans.items()}
+        max_len = 4 * max((len(r) for seq in seqs for r in runs([seq])), default=1)
+        out = []
+        for seq in seqs:
+            new: list[str | None] = []
+            for r_i, _ in enumerate(runs([seq])):
+                if r_i:
+                    new.append(None)
+                cur, n = _START, 0
+                while n < max_len:
+                    cur = rng.choices(*table[cur])[0]
+                    if cur == _END:
+                        break
+                    new.append(cur)
+                    n += 1
             out.append(new)
         return out
     raise ValueError(f"unknown surrogate {kind!r}; choose from {SURROGATES}")

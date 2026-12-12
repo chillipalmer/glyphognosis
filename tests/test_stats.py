@@ -60,6 +60,9 @@ def test_statistics_are_reproducible():
 def test_surrogates_preserve_shape_and_gaps(kind):
     seqs = [["A", "B", None, "C"], ["D", "A"]]
     out = baselines.surrogate(seqs, kind, random.Random(1))
+    if kind == "chain1_edges":  # run lengths are resampled; run count and gaps are kept
+        assert len(out) == 2 and sum(x is None for x in out[0]) == 1
+        return
     assert [len(s) for s in out] == [4, 2]
     assert out[0][2] is None
     if kind == "shuffle_within":
@@ -80,3 +83,12 @@ def test_stepdown_adjust_monotone():
     assert adj["a"] == pytest.approx(0.03)
     assert adj["c"] == pytest.approx(0.06)
     assert adj["b"] == pytest.approx(0.06)
+
+
+def test_edge_chain_reproduces_slot_structure():
+    rng = random.Random(0)
+    seqs = [[rng.choice("AB"), rng.choice("CD"), rng.choice("EF")] for _ in range(200)]
+    out = baselines.surrogate(seqs, "chain1_edges", random.Random(1))
+    starts = {s[0] for s in out}
+    ends = {s[-1] for s in out}
+    assert starts <= set("AB") and ends <= set("EF")
