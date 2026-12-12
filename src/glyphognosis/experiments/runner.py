@@ -1,0 +1,284 @@
+"""Blind experiment orchestration.
+
+Directory layout of a run::
+
+    <run>/config.json          full configuration + environment versions
+    <run>/solver_input/        everything the solver may read (blind data only)
+    <run>/evaluator/           ground truth, key, held-out test set (solver never sees it)
+    <run>/results/             solver output, metrics, report.md
+
+The runner is the only component that touches both sides; it never passes an
+``evaluator/`` path to the solver phase.
+"""
+
+from __future__ import annotations
+
+import json
+import platform
+import time
+from collections import Counter
+from dataclasses import asdict, dataclass, field
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+
+from .. import __version__
+from ..corpus.io import corpus_hash, load_corpus, save_corpus
+from ..corpus.transform import blind, grouped_split, subset
+from ..synth.language import LanguageConfig
+from ..synth.script import ScriptConfig, control_corpus, generate, reference_text
+from . import solver_phase
+from .evaluator import Evaluator, write_truth
+
+
+@dataclass
+class ExperimentConfig:
+    name: str = "substitution_blind"
+    seed: int = 0
+    n_inscriptions: int = 600
+    n_reference_texts: int = 3000
+    language: dict[str, Any] = field(default_factory=dict)
+    script: dict[str, Any] = field(default_factory=dict)
+    lm_order: int = 3
+    restarts: int = 8
+    iters: int = 50000
+    t_start: float = 30.0  # nats per 1000 cipher events
+    t_end: float = 0.1
+    null_runs: int = 19  # 19 runs allow an empirical p as small as 0.05
+    convergence_tolerance: float = 0.005
+    margin_threshold: float = 3.0  # nats; below this a sign value is reported as underdetermined
+    alpha: float = 0.05
+    null_kind: str = "chain1"  # surrogate used for the null; see stats.baselines
+    stability_threshold: float = 0.8
+    equivalence_tolerance: float = 0.01
+    split: tuple[float, float, float] = (0.6, 0.2, 0.2)
+    control: str | None = None  # e.g. "iid_powerlaw": replace the cipher by a non-linguistic control
+    evaluate_test: bool = False  # touch the held-out test set only for a final, pre-registered run
+
+    def to_dict(self) -> dict[str, Any]:
+        d = asdict(self)
+        d["split"] = list(self.split)
+        return d
+
+    @classmethod
+    def from_dict(cls, d: dict[str, Any]) -> "ExperimentConfig":
+        d = dict(d)
+        if "split" in d:
+            d["split"] = tuple(d["split"])
+        return cls(**d)
+
+
+def run_experiment(cfg: ExperimentConfig, run_dir: str | Path) -> dict[str, Any]:
+    run_dir = Path(run_dir)
+    solver_dir, eval_dir, res_dir = run_dir / "solver_input", run_dir / "evaluator", run_dir / "results"
+    for d in (solver_dir, eval_dir, res_dir):
+        d.mkdir(parents=True, exist_ok=True)
+    t0 = time.time()
+
+    lcfg = LanguageConfig(**{"seed": cfg.seed, **cfg.language})
+    if "stem_syllables" in cfg.language:
+        lcfg.stem_syllables = tuple(cfg.language["stem_syllables"])
+    if "words_per_text" in cfg.language:
+        lcfg.words_per_text = tuple(cfg.language["words_per_text"])
+    scfg = ScriptConfig(**{"seed": cfg.seed, **cfg.script})
+    bundle = generate(lcfg, scfg, cfg.n_inscriptions)
+    if cfg.control:
+        # Negative control: same reference language, but the "cipher" encodes nothing.
+        n_signs = len(bundle.truth.sign_values)
+        ctl = control_corpus(cfg.control, cfg.n_inscriptions, n_signs, seed=cfg.seed)
+        bundle.corpus = ctl
+        bundle.truth.sign_values = {s: [] for s in ctl.sign_ids()}
+        bundle.truth.sign_kind = {s: "control" for s in ctl.sign_ids()}
+        if scfg.word_dividers:
+            scfg.word_dividers = False  # controls have no word structure
+
+    # --- blind and split ----------------------------------------------------
+    blind_corpus, key = blind(bundle.corpus, seed=cfg.seed + 7)
+    sm = key["sign_map"]
+    truth_values = {sm[s]: v for s, v in bundle.truth.sign_values.items() if s in sm}
+    truth_kind = {sm[s]: v for s, v in bundle.truth.sign_kind.items() if s in sm}
+    split = grouped_split(blind_corpus, seed=cfg.seed + 11, fractions=cfg.split)
+    dev, val, test = (subset(blind_corpus, ids) for ids in (split.dev, split.val, split.test))
+
+    # --- solver side --------------------------------------------------------
+    save_corpus(dev, solver_dir / "dev.json")
+    save_corpus(val, solver_dir / "val.json")
+    ref = reference_text(bundle.language, cfg.n_reference_texts, scfg.orthography, coda=scfg.coda)
+    (solver_dir / "reference_text.json").write_text(json.dumps(ref))
+    params = {
+        "seed": cfg.seed, "lm_order": cfg.lm_order, "restarts": cfg.restarts, "iters": cfg.iters,
+        "t_start": cfg.t_start, "t_end": cfg.t_end, "null_runs": cfg.null_runs,
+        "use_dividers": scfg.word_dividers, "orthography": scfg.orthography,
+        "stability_threshold": cfg.stability_threshold, "convergence_tolerance": cfg.convergence_tolerance,
+        "margin_threshold": cfg.margin_threshold, "alpha": cfg.alpha, "null_kind": cfg.null_kind, "equivalence_tolerance": cfg.equivalence_tolerance,
+    }
+    (solver_dir / "params.json").write_text(json.dumps(params, indent=1))
+
+    # --- evaluator side ------------------------------------------------------
+    write_truth(eval_dir / "truth.json", truth_values, truth_kind,
+                extra={"key": key, "language": bundle.truth.language})
+    save_corpus(test, eval_dir / "test.json")
+    (eval_dir / "split.json").write_text(json.dumps(split.to_dict(), indent=1))
+
+    # --- run solver (sees solver_input only) --------------------------------
+    out = solver_phase.run(solver_dir, res_dir)
+
+    # --- evaluate ------------------------------------------------------------
+    ev = Evaluator(eval_dir / "truth.json")
+    val_counts = Counter(out["val_sign_counts"])
+    dev_counts = Counter(out["dev_sign_counts"])
+    all_counts = dev_counts + val_counts
+    best = out["hypotheses"][0]["sign_values"]
+    metrics = {
+        "best_hypothesis": ev.sign_accuracy(best, all_counts),
+        "frequency_rank_baseline": ev.sign_accuracy({s: [u] for s, u in out["baseline_keys"]["frequency_rank"].items()}, all_counts),
+        "random_baseline": ev.sign_accuracy({s: [u] for s, u in out["baseline_keys"]["random"].items()}, all_counts),
+        "all_hypotheses": [{"id": h["hypothesis_id"], "status": h["status"],
+                            "val_ll_per_event": h["scores"]["val_ll_per_event"],
+                            **ev.sign_accuracy(h["sign_values"], all_counts)} for h in out["hypotheses"]],
+    }
+    stab = out["hypotheses"][0]["sign_stability"]
+    if stab:
+        corr = {s: bool(set(best[s]) & set(ev.sign_values[s])) for s in best if ev.sign_kind.get(s) == "phonetic"}
+        hi = [corr[s] for s in corr if stab[s] >= cfg.stability_threshold]
+        lo = [corr[s] for s in corr if stab[s] < cfg.stability_threshold]
+        metrics["stability_vs_accuracy"] = {
+            "stable_signs": len(hi), "stable_accuracy": float(np.mean(hi)) if hi else None,
+            "unstable_signs": len(lo), "unstable_accuracy": float(np.mean(lo)) if lo else None,
+        }
+    margins = out["sign_margins"]
+    corr_all = {s: bool(set(best[s]) & set(ev.sign_values[s])) for s in best if ev.sign_kind.get(s) == "phonetic"}
+    det = [corr_all[s] for s in corr_all if margins[s]["margin"] >= out["margin_threshold"]]
+    und = [corr_all[s] for s in corr_all if margins[s]["margin"] < out["margin_threshold"]]
+    metrics["margin_vs_accuracy"] = {
+        "determined_signs": len(det), "determined_accuracy": float(np.mean(det)) if det else None,
+        "underdetermined_signs": len(und), "underdetermined_accuracy": float(np.mean(und)) if und else None,
+    }
+    metrics["search_vs_model"] = _search_vs_model(solver_dir, ev, best)
+    if cfg.evaluate_test:
+        metrics["test_note"] = "test-set evaluation not yet implemented for this experiment type"
+
+    record = {
+        "config": cfg.to_dict(),
+        "language_config": lcfg.to_dict(),
+        "script_config": scfg.to_dict(),
+        "environment": {"glyphognosis": __version__, "python": platform.python_version(), "numpy": np.__version__},
+        "data": {"source_corpus_hash": corpus_hash(bundle.corpus), "dev_hash": corpus_hash(dev),
+                 "val_hash": corpus_hash(val), "test_hash": corpus_hash(test),
+                 "n_dev": len(split.dev), "n_val": len(split.val), "n_test": len(split.test),
+                 "split_method": split.method, "n_signs": len(truth_values),
+                 "n_phonetic_signs": sum(1 for k in truth_kind.values() if k == "phonetic")},
+        "solver": {k: out[k] for k in ("scores", "null", "mean_sign_stability", "restarts_converged", "underdetermined_signs", "margin_threshold", "verdict", "verdict_reason", "lm")},
+        "metrics": metrics,
+        "elapsed_seconds": round(time.time() - t0, 2),
+    }
+    (run_dir / "config.json").write_text(json.dumps(cfg.to_dict(), indent=1))
+    (res_dir / "metrics.json").write_text(json.dumps(record, indent=1, default=float))
+    (res_dir / "report.md").write_text(render_report(record), encoding="utf-8")
+    return record
+
+
+def _search_vs_model(solver_dir: Path, ev: Evaluator, best: dict[str, list[str]]) -> dict[str, Any]:
+    """Score the true key with the solver's own model (evaluator side only).
+
+    true > found  -> search error: the model prefers the truth but search missed it.
+    true <= found -> model error or observational equivalence: more search cannot help.
+    """
+    from ..decipher.lm import NgramLM
+    from ..decipher.substitution import CipherText, SubstitutionSolver
+    from .solver_phase import _reference_units
+
+    params = json.loads((solver_dir / "params.json").read_text())
+    dev = CipherText.from_corpus(load_corpus(solver_dir / "dev.json"), params["use_dividers"])
+    ref = _reference_units(json.loads((solver_dir / "reference_text.json").read_text()), params["use_dividers"])
+    lm = NgramLM(ref, order=params["lm_order"])
+    solver = SubstitutionSolver(lm, dev.signs())
+    nt = solver.table_for(dev)
+    if any(len(ev.sign_values.get(s, [])) != 1 for s in dev.signs()):
+        return {"applicable": False, "reason": "some signs have several or no true values (polyvalence, controls)"}
+    true_map = {s: ev.sign_values[s][0] for s in dev.signs() if ev.sign_values[s][0] in lm.index}
+    if len(true_map) < len(dev.signs()) or not nt.events:
+        return {"applicable": False, "reason": "some signs have no single phonetic value in the model"}
+    found = solver.score(solver.key_array({s: v[0] for s, v in best.items()}), nt) / nt.events
+    true = solver.score(solver.key_array(true_map), nt) / nt.events
+    return {"applicable": True, "true_key_dev_ll_per_event": true, "found_key_dev_ll_per_event": found,
+            "gap_total_nats": (true - found) * nt.events,
+            "diagnosis": "search error" if true > found + 1e-9 else "model error or observational equivalence"}
+
+
+def _f(x: Any, nd: int = 3) -> str:
+    if x is None:
+        return "n/a"
+    if isinstance(x, float):
+        return f"{x:.{nd}f}"
+    return str(x)
+
+
+def render_report(r: dict[str, Any]) -> str:
+    m, s, d = r["metrics"], r["solver"], r["data"]
+    lines = [
+        f"# Experiment report: {r['config']['name']}",
+        "",
+        f"**Verdict: {s['verdict']}.** {s['verdict_reason']}.",
+        "",
+        "## Setup",
+        f"- Script: {r['script_config']['orthography']}, word dividers: {r['script_config']['word_dividers']}, "
+        f"homophony p={r['script_config']['p_homophone']}, polyvalence p={r['script_config']['p_polyvalent']}, "
+        f"logograms={r['script_config']['n_logograms']}, missing p={r['script_config']['p_missing']}",
+        f"- Signs: {d['n_signs']} ({d['n_phonetic_signs']} phonetic). Inscriptions dev/val/test: "
+        f"{d['n_dev']}/{d['n_val']}/{d['n_test']} ({d['split_method']})",
+        f"- Reference LM: order {s['lm']['order']}, {s['lm']['units']} units, {s['lm']['train_tokens']} training tokens",
+        f"- Seed {r['config']['seed']}; restarts {r['config']['restarts']} x {r['config']['iters']} iterations; "
+        f"{r['config']['null_runs']} null runs",
+        f"- Data hashes: dev `{d['dev_hash'][:12]}`, val `{d['val_hash'][:12]}`, test `{d['test_hash'][:12]}` (test untouched)",
+        "",
+        "## Held-out fit (validation, key fitted on dev only)",
+        "| Key | val log-lik per event |",
+        "|---|---|",
+        f"| Annealed best | {_f(s['scores']['val_ll_per_event'])} |",
+        f"| Frequency-rank baseline | {_f(s['scores']['freq_baseline_val_ll_per_event'])} |",
+        f"| Random baseline | {_f(s['scores']['random_baseline_val_ll_per_event'])} |",
+        f"| Null (shuffled cipher), mean of {len(s['null']['val_ll_per_event'])} | "
+        f"{_f(float(np.mean(s['null']['val_ll_per_event'])) if s['null']['val_ll_per_event'] else None)} |",
+        "",
+        f"Empirical p vs null: {_f(s['null']['p_value'])}. Mean sign stability across restarts: "
+        f"{_f(s['mean_sign_stability'])} among {s['restarts_converged']} restarts that reached the best score "
+        "(agreement rate, not a probability).",
+        "",
+        "## Sign-value accuracy against isolated ground truth",
+        "| Method | type accuracy | token accuracy | signs |",
+        "|---|---|---|---|",
+    ]
+    for name, key in (("Annealed best", "best_hypothesis"), ("Frequency-rank", "frequency_rank_baseline"),
+                      ("Random", "random_baseline")):
+        a = m[key]
+        lines.append(f"| {name} | {_f(a['type_accuracy'])} | {_f(a.get('token_accuracy'))} | {a['n_signs_evaluated']} |")
+    if "stability_vs_accuracy" in m:
+        sv = m["stability_vs_accuracy"]
+        lines += ["", f"Stable signs: {sv['stable_signs']} (accuracy {_f(sv['stable_accuracy'])}); "
+                      f"unstable signs: {sv['unstable_signs']} (accuracy {_f(sv['unstable_accuracy'])})."]
+    mv = m["margin_vs_accuracy"]
+    lines += ["", f"Signs whose value beats every alternative by at least {s['margin_threshold']} nats on dev: "
+                  f"{mv['determined_signs']} (accuracy {_f(mv['determined_accuracy'])}). Underdetermined signs: "
+                  f"{mv['underdetermined_signs']} (accuracy {_f(mv['underdetermined_accuracy'])})."]
+    sv2 = m.get("search_vs_model", {})
+    if sv2.get("applicable"):
+        lines += ["", f"Diagnostic (evaluator side): the true key scores {_f(sv2['true_key_dev_ll_per_event'])} per event on dev "
+                      f"vs {_f(sv2['found_key_dev_ll_per_event'])} for the found key "
+                      f"({_f(sv2['gap_total_nats'], 1)} nats in total): {sv2['diagnosis']}."]
+    eq = [h for h in m["all_hypotheses"] if h["status"] == "equivalent"]
+    lines += ["", "## Competing hypotheses",
+              f"{len(m['all_hypotheses'])} distinct keys from restarts; {len(eq)} are observationally "
+              "equivalent to the best on held-out data (within tolerance).", "",
+              "| id | status | val ll/event | type acc |", "|---|---|---|---|"]
+    for h in m["all_hypotheses"]:
+        lines.append(f"| {h['id']} | {h['status']} | {_f(h['val_ll_per_event'])} | {_f(h['type_accuracy'])} |")
+    lines += ["", "## Limitations",
+              "- Synthetic language and script; success here does not transfer automatically to historical corpora.",
+              "- One value per sign: polyvalent signs, logograms and numerals are forced onto one unit.",
+              "- Script type and spelling convention were given (blind level 1); they were not inferred.",
+              "- Predictive consistency with a reference language does not by itself establish a reading.",
+              "", f"_Elapsed {r['elapsed_seconds']} s; glyphognosis {r['environment']['glyphognosis']}, "
+                  f"python {r['environment']['python']}, numpy {r['environment']['numpy']}._", ""]
+    return "\n".join(lines)

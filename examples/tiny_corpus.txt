@@ -1,0 +1,5 @@
+# Invented sign sequences for trying the tools. Not from any real inscription.
+INS0001	G001 G024 G017 | G001 G039
+INS0002	G003 G024 G017 | G012? G039
+INS0003	G001 G024 [?] | G007 G039#
+INS0004	G003 G011 | G001 G024 G017 G008

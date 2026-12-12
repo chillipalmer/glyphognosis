@@ -1,0 +1,63 @@
+import json
+
+from glyphognosis.synth.language import LanguageConfig, SyntheticLanguage
+from glyphognosis.synth.orthography import to_units
+from glyphognosis.synth.script import ScriptConfig, control_corpus, generate, reference_text
+
+
+def test_generation_is_deterministic():
+    a = generate(LanguageConfig(seed=4), ScriptConfig(seed=4, p_homophone=0.3), 50)
+    b = generate(LanguageConfig(seed=4), ScriptConfig(seed=4, p_homophone=0.3), 50)
+    assert json.dumps(a.corpus.to_dict()) == json.dumps(b.corpus.to_dict())
+    assert a.truth.to_dict() == b.truth.to_dict()
+    c = generate(LanguageConfig(seed=5), ScriptConfig(seed=4), 50)
+    assert json.dumps(a.corpus.to_dict()) != json.dumps(c.corpus.to_dict())
+
+
+def test_truth_matches_written_signs():
+    b = generate(LanguageConfig(seed=1), ScriptConfig(seed=1, p_homophone=0.5), 40)
+    for ins in b.corpus.inscriptions:
+        words = [w for w in b.truth.texts[ins.inscription_id] if "units" in w]
+        signs = [s for w in words for s in w["signs"]]
+        units = [u for w in words for u in w["units"]]
+        assert ins.sequence() == signs
+        for s, u in zip(signs, units):
+            assert u in b.truth.sign_values[s]
+
+
+def test_homophony_creates_many_to_one():
+    b = generate(LanguageConfig(seed=2), ScriptConfig(seed=2, p_homophone=1.0, max_homophones=1), 60)
+    values = [v[0] for v in b.truth.sign_values.values()]
+    assert len(values) > len(set(values))
+
+
+def test_polyvalence_creates_one_to_many():
+    b = generate(LanguageConfig(seed=2), ScriptConfig(seed=2, p_polyvalent=0.3), 60)
+    assert any(len(v) > 1 for v in b.truth.sign_values.values())
+
+
+def test_no_shared_text_between_corpus_and_reference():
+    lang = SyntheticLanguage(LanguageConfig(seed=3))
+    a = lang.sample_corpus(200, "corpus")
+    b = lang.sample_corpus(200, "reference")
+    assert [[w.phonemes for w in t] for t in a] != [[w.phonemes for w in t] for t in b]
+
+
+def test_syllabic_orthography():
+    v = lambda p: p in "aeiou"
+    assert to_units(list("kantos"), "syllabic_cv", v, coda="drop") == ["ka", "to"]
+    assert to_units(list("kantos"), "syllabic_cv", v, coda="echo") == ["ka", "no", "to", "so"]
+    assert to_units(list("kantos"), "abjad", v) == list("knts")
+
+
+def test_damage_and_dividers():
+    b = generate(LanguageConfig(seed=1), ScriptConfig(seed=1, p_missing=0.2, word_dividers=False), 50)
+    seqs = b.corpus.sequences()
+    assert any(s is None for q in seqs for s in q)
+    assert all(len(i.segments) == 1 for i in b.corpus.inscriptions)
+
+
+def test_controls():
+    for kind in ("iid_powerlaw", "chain_random", "slots"):
+        c = control_corpus(kind, 30, 20, seed=0)
+        assert c.inscriptions and c.provenance["kind"] == kind

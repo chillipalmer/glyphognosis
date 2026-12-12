@@ -1,0 +1,224 @@
+# Architecture
+
+This document describes the design of the computational foundation, the data
+schemas, and the reasoning behind them. Planned work and acceptance criteria
+are in [ROADMAP.md](ROADMAP.md); measured results are in
+[BENCHMARKS.md](BENCHMARKS.md).
+
+## Principles
+
+1. **Discover, do not encode.** No historical reading, sign value or language
+   assignment is hard-coded. Methods are generic; historical corpora are data.
+2. **Every claim has a null.** A statistic or a fit is reported next to the
+   same quantity computed on surrogate data that lacks the structure in question.
+3. **Ground truth is physically separated.** Solvers read one directory;
+   evaluators read another. A static test enforces the import boundary.
+4. **Inconclusive is a valid outcome.** Verdicts are gated on held-out fit beating
+   a null *and* on search convergence; per-sign margins mark what the data cannot decide.
+5. **Scores are named, not dressed up.** No score is called a probability unless
+   it has been calibrated. Each score carries a written definition.
+6. **Reproducible by construction.** Seeds are explicit and derived from named
+   streams; corpora are content-hashed; every run writes its full configuration.
+
+## Package layout
+
+```
+src/glyphognosis/
+  corpus/        schema, import/export, validation, de-duplication, blinding, splits
+  stats/         n-grams, entropies, positional and repetition analysis, surrogates
+  synth/         synthetic languages, spelling conventions, synthetic scripts, controls
+  decipher/      unit language model, substitution solver, per-sign margins
+  hypotheses/    hypothesis and evidence records
+  experiments/   runner (orchestration), solver_phase (blind side), evaluator (truth side)
+  cli.py         headless command-line entry point
+tests/           unit, property and end-to-end tests
+docs/            this file, roadmap, benchmark log
+```
+
+The engine has no UI dependency. A future workstation interface (FastAPI +
+TypeScript, per the provisional stack) would call the same modules.
+
+## Corpus schema
+
+A corpus is a JSON document (`schema_version` 0.1.0):
+
+```json
+{
+  "schema_version": "0.1.0",
+  "corpus_id": "experimental_corpus",
+  "provenance": {"source": "...", "license": "..."},
+  "catalogue": [{"sign_id": "G001"}, {"sign_id": "G002", "allograph_of": "G001"}],
+  "inscriptions": [
+    {
+      "inscription_id": "INS0001",
+      "corpus_id": "experimental_corpus",
+      "original_transcription": "verbatim source text, never rewritten",
+      "reading_direction": "unknown",
+      "segments": [
+        {"kind": "word", "tokens": ["G001", {"sign": "G024", "status": "uncertain", "alternatives": ["G025"]}],
+         "divider_after": true},
+        {"kind": "block", "reading_order": [1, 0], "children": [
+          {"kind": "sub", "tokens": [{"sign": null, "status": "missing"}]},
+          {"kind": "sub", "tokens": [{"sign": "G017", "status": "damaged", "bbox": {"x": 0, "y": 0, "w": 1, "h": 1}}]}
+        ]}
+      ],
+      "object_type": null, "material": null, "findspot": null, "site": null,
+      "date_range": null, "source": null, "license": null, "group": null
+    }
+  ]
+}
+```
+
+* **Tokens** carry a status (`certain`, `uncertain`, `damaged`, `missing`,
+  `unreadable`), alternative sign IDs, orientation, a bounding box and a
+  ligature flag. A bare string is shorthand for a certain sign.
+* **Segments** nest (lines, words, glyph blocks, fields) and may declare an
+  explicit `reading_order`, so non-linear layouts are representable. Linear
+  statistics use `Inscription.sequence()`, which applies those orders.
+* **`group`** names a formula family, object cluster or site. Splits never
+  separate a group.
+* **Unknown keys** at any level are kept in `extra` and written back, so
+  import/export is lossless (tested).
+* The brief's flat example record (`"signs": [...]`) is accepted on import.
+* Sign values are **not** part of the catalogue. Values belong to hypotheses.
+
+Plain-text import is also supported: one inscription per line, optional
+`ID<TAB>` prefix, `|` for a word divider, `G012?` uncertain, `G012#` damaged,
+`[?]` missing, `X` unreadable.
+
+## Statistics
+
+`stats.core` computes unigram and n-gram counts (never across a lacuna or an
+inscription edge), entropy with optional first-order bias correction,
+block entropies, conditional entropy (from context-wise next-sign
+distributions, so never negative), adjacent mutual information, pointwise
+association, transition matrices, positional profiles that distinguish true
+edges from lacuna edges, maximal repeated sequences, rank-frequency slope,
+and inscription-level bootstrap intervals.
+
+`stats.baselines` provides five surrogates, each destroying one kind of
+structure: within-inscription shuffle, global shuffle, i.i.d. from unigram
+frequencies, i.i.d. uniform, and a fitted first-order chain. Comparisons
+return empirical two-sided p-values with the +1 correction, and a step-down
+family-wise adjustment for multiple statistics.
+
+## Synthetic benchmarks
+
+`synth.language` builds a fresh artificial language from a seed: phoneme
+inventory with skewed frequencies, syllable shapes, a power-law lexicon, a
+suffix paradigm, word classes with a class-transition chain, and optional
+recurring formulas. Because it is new, no pretrained model can have seen it.
+
+`synth.orthography` turns phonemes into written units: alphabetic, abjad, or a
+CV syllabary that drops or echo-writes codas. `synth.script` assigns signs to
+units with optional homophony, polyvalence, logograms, numerals, damage,
+transcription errors, missing word dividers and right-to-left storage, and
+returns the ground truth as a separate object. `control_corpus` produces
+non-linguistic controls (power-law i.i.d., random sparse chain, positional slots).
+
+## Blind experiment protocol
+
+```
+run/
+  config.json
+  solver_input/   dev.json, val.json, reference_text.json, params.json
+  evaluator/      truth.json, test.json, split.json
+  results/        solver_output.json, metrics.json, report.md
+```
+
+1. Generate the corpus and truth.
+2. Blind: random neutral sign IDs, shuffled neutral inscription IDs, metadata
+   stripped. The key goes to `evaluator/`.
+3. Split dev/val/test by groups, where groups are the union of explicit group
+   labels and near-duplicate clusters (k-shingle overlap). Test goes to
+   `evaluator/` and is not read by the solver.
+4. The solver phase reads only `solver_input/`. It fits keys on dev with
+   simulated annealing (many restarts), scores them on val, computes per-sign
+   margins (single reassignments and pairwise swaps), and repeats the full
+   procedure on bigram-preserving surrogates of the cipher to obtain a null
+   distribution. Keeping first-order structure in the null means sequential
+   regularity alone cannot pass; see BENCHMARKS.md for why this matters.
+5. The evaluator scores every hypothesis and both baselines against truth.
+
+### Verdict rules
+
+| Verdict | Condition |
+|---|---|
+| inconclusive | held-out fit does not beat the surrogate null at alpha (or too few null runs to reach alpha) |
+| partial | beats the null, but fewer than two restarts reached the best score, or equally good restarts disagree |
+| consistent | beats the null and equally good restarts agree |
+
+Any verdict other than inconclusive also lists underdetermined signs: those
+whose assigned value beats the best alternative (any single reassignment or
+pairwise swap) by less than the margin threshold (default 3 nats on dev).
+Longer permutation cycles are not yet tested, so margins can be overconfident
+(see BENCHMARKS.md). "Consistent" means predictive consistency
+with the reference language; it is never reported as a decipherment.
+
+## Hypothesis schema
+
+`hypotheses.model.Hypothesis` records script type, direction, language, sign
+values (many-to-many capable), manually locked values, segmentation, grammar,
+assumptions, open questions, evidence items (each tagged as observation,
+statistical inference, linguistic hypothesis, independently validated,
+established scholarship, or manual assumption, and as supporting or
+contradicting), named scores with definitions, complexity, per-sign
+stability, a `calibrated` flag, status (`candidate`, `rejected`, `retained`,
+`equivalent`) and the IDs it is observationally equivalent to.
+
+## Experiment record
+
+Each run writes `results/metrics.json` with the configuration, language and
+script parameters, library versions, content hashes of the source, dev, val
+and test sets, split method, solver scores, null distribution, verdict and
+reason, and evaluator metrics.
+
+## Review of the original brief
+
+Strengths: the brief puts falsifiability, blind evaluation and uncertainty
+first, and it orders the work sensibly from synthetic data to historical
+benchmarks to undeciphered targets. The points below are where the plan
+needed tightening.
+
+1. **Scope.** Eight phases span most of computational philology. Only phases
+   1 to 3 have objective acceptance criteria. Each later phase should be
+   admitted only when the previous one meets numeric targets (see ROADMAP).
+2. **Script-type comparison needs a common likelihood.** Hypotheses with
+   different unit inventories (alphabetic vs syllabic) produce language-model
+   scores over different event spaces, which are not comparable. A
+   cipher-side likelihood (probability of the observed sign sequence under
+   language model plus spelling model plus key) is required before automatic
+   script classification. This foundation therefore conditions on the script
+   type (blind level 1) and says so in every report.
+3. **Nulls must gate, not just accompany.** The brief asks for baselines;
+   here they decide the verdict. Non-linguistic controls run through the same
+   solver must come out inconclusive, which is itself a regression test.
+4. **Agreement is not correctness.** Restart agreement can be high while rare
+   signs are wrong (seen in the small-corpus benchmark). Per-sign likelihood
+   margins are needed in addition to stability, and both are reported.
+5. **Leakage at the inscription level.** Formulaic corpora leak across random
+   splits. Splits must be grouped, and near-duplicate detection must use
+   shingles long enough for small inventories (short shingles chain unrelated
+   texts together in alphabetic corpora).
+6. **Minimum-evidence curves.** The question "is the surviving evidence
+   enough?" should be answered empirically: sweep corpus size, damage and
+   homophony on synthetic data and record where accuracy and verdicts break
+   down. These curves are the calibration reference for real corpora.
+7. **Data and citation constraints.** This repository quotes and cites no
+   texts later than the 1930s and names no individuals. Most digital
+   transcriptions and reference-language resources for the historical
+   benchmarks are modern works. The engine therefore ships importers and
+   synthetic data only; historical corpora must be supplied locally by the
+   user and are never committed. This affects how phases 4 onward can be
+   documented and is flagged in the roadmap.
+8. **Polyvalence, logograms and determinatives** cannot be fitted by a
+   one-value-per-sign key. They need a mixture model (sign emits one of
+   several values, or a whole word) with an explicit complexity penalty.
+   Until then such signs show up as underdetermined or contradicted.
+9. **Multiple comparisons across hypotheses.** Many keys, many languages and
+   many statistics mean many implicit tests. Held-out evaluation, a pre-set
+   alpha and the untouched test split are the defences; the test split should
+   be scored once per pre-registered configuration.
+10. **Neural models** should be admitted only by beating the interpretable
+    solver on the same synthetic sweeps, as the brief says. The harness makes
+    that comparison direct.

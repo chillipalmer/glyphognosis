@@ -1,0 +1,102 @@
+# Roadmap and acceptance criteria
+
+Each milestone is admitted only when the previous one passes its criteria.
+Criteria are checked by automated tests or by the benchmark scripts, and the
+results are logged in [BENCHMARKS.md](BENCHMARKS.md).
+
+## M1. Corpus foundation (done)
+
+- Schema with nested segments, reading orders, token status, spatial boxes, groups, provenance.
+- Lossless JSON round trip, JSONL and plain-text import, text export.
+- Validation, exact and near-duplicate detection, neutral relabelling, blinding, grouped splits.
+
+**Acceptance:** round trip is byte-stable and object-equal on a fixture that
+exercises every field; validation catches duplicate IDs, bad reading orders,
+bad date ranges and unknown signs; blinding removes all metadata strings;
+grouped splits never separate a group. *(tests/test_corpus.py)*
+
+## M2. Statistics (done)
+
+- Counts, entropies, conditional entropy, mutual information, transitions,
+  positions, repeats, rank-frequency slope, bootstrap intervals.
+- Five surrogate baselines, empirical p-values, step-down adjustment.
+
+**Acceptance:** known-value checks (uniform, constant, deterministic chain);
+n-grams never cross lacunae; identical seeds give identical results;
+structured sequences differ from their shuffles. *(tests/test_stats.py)*
+
+## M3. Synthetic generator and blind substitution experiments (done, first version)
+
+- Seeded synthetic languages and scripts (alphabetic, abjad, CV syllabary),
+  homophony, polyvalence, logograms, numerals, damage, errors, no dividers,
+  non-linguistic controls.
+- Isolated evaluator, grouped splits, annealing solver, frequency and random
+  baselines, surrogate null, per-sign margins, verdict rules, reports.
+
+**Acceptance:**
+- generation is deterministic; truth agrees with the written signs;
+- solver code cannot import truth (static test); solver inputs contain no truth;
+- on the easy alphabetic benchmark the solver reaches at least 0.9 sign
+  accuracy and beats the frequency baseline;
+- signs reported as determined are at least 95% correct;
+- non-linguistic controls come out inconclusive;
+- too few null runs can never yield a positive verdict.
+
+## M4. Evidence sweeps (next)
+
+- Sweep corpus size, damage, homophony and divider loss; plot accuracy,
+  verdict and margin calibration against each. Find the minimum corpus at
+  which each script type becomes decidable.
+- Calibrate margins: the fraction of correct signs per margin bin.
+- Add abjad and syllabic benchmarks to the regression suite with targets.
+
+**Acceptance:** curves are reproducible from one command; margin bins are
+monotone in accuracy; controls stay inconclusive at every size.
+
+## M5. Unknown script type and spelling (blind levels 2 and 3)
+
+- Cipher-side likelihood that is comparable across script types and spelling conventions.
+- Model selection across alphabetic, abjad and syllabic hypotheses, with an explicit
+  "none of these" outcome.
+- Multiple candidate reference languages (synthetic families with controlled
+  relatedness) and an explicit unknown-language model.
+
+**Acceptance:** correct script type on synthetic sweeps above a pre-set
+accuracy; language identification returns "unknown" when the true language is
+withheld from the candidates.
+
+## M6. Mixed systems and morphology
+
+- Mixture keys: polyvalent signs, logograms, determinatives, numerals, with a
+  description-length penalty.
+- Unsupervised segmentation when dividers are absent; suffix-paradigm grids
+  inferred from sign co-variation, without assuming a language.
+- Reading-direction inference from positional asymmetries.
+
+## M7. Historical benchmarks
+
+Constraint: this repository does not quote, cite or redistribute texts later
+than the 1930s and names no individuals. Historical corpora therefore stay
+outside the repository. The engine provides importers and a local data
+directory that is git-ignored; benchmark scripts read from it if present and
+skip otherwise. Reported numbers will state the corpus by a neutral local
+label. How to document provenance within these rules needs a decision before
+this milestone starts.
+
+Order of scripts follows the brief: simpler alphabetic and syllabic systems
+first, then the first major syllabic benchmark, then complex logosyllabic
+systems with spatial blocks.
+
+## M8. Undeciphered targets
+
+Only after M7 shows that the pipeline recovers known systems under blind
+conditions and returns inconclusive verdicts where it should. Outputs are
+structural findings (sign classes, positional constraints, formulas, numeral
+candidates, linguistic vs non-linguistic model comparison), each with its
+null and its evidence-sufficiency estimate from the M4 curves.
+
+## Later
+
+Workstation interface (corpus browser, sign catalogue, statistics and
+hypothesis laboratories, experiment dashboard, notebook), glyph image
+recognition, plugin interfaces, collaboration and export formats.

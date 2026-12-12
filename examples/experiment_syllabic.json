@@ -1,0 +1,8 @@
+{
+  "name": "syllabic_cv_example",
+  "seed": 7,
+  "n_inscriptions": 800,
+  "script": {"orthography": "syllabic_cv", "coda": "drop", "word_dividers": true, "p_homophone": 0.1},
+  "restarts": 6,
+  "null_runs": 19
+}

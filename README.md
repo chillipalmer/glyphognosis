@@ -1,0 +1,92 @@
+# glyphognosis
+
+A computational research environment for analysing writing systems and
+testing decipherment hypotheses under blind, reproducible conditions.
+
+The aim is not to teach software what inscriptions mean, but to build tools
+that can discover structure, propose competing explanations, test them on
+held-out evidence, and say plainly when the evidence is not enough.
+
+## Status
+
+Foundation release (0.1). What works today:
+
+- **Corpus layer**: a universal inscription schema (nested segments, explicit
+  reading orders, damaged/missing/uncertain signs, alternatives, spatial boxes,
+  provenance, licensing), lossless JSON import/export, JSONL and plain-text
+  import, validation, duplicate and near-duplicate detection, neutral sign IDs,
+  blinding, and leakage-safe grouped splits.
+- **Statistics**: n-grams, entropies, conditional entropy, mutual information,
+  transition matrices, positional profiles, repeated sequences, bootstrap
+  intervals, and five surrogate baselines with corrected empirical p-values.
+- **Synthetic benchmarks**: freshly generated artificial languages written in
+  alphabetic, abjad or syllabic scripts, with configurable homophony,
+  polyvalence, logograms, numerals, damage, transcription errors and missing
+  word dividers, plus non-linguistic negative controls.
+- **Blind experiments**: an isolated evaluator, a substitution solver
+  (simulated annealing over a unit language model), frequency and random
+  baselines, a surrogate null distribution, per-sign evidence margins, and
+  verdicts that can be *inconclusive*.
+
+Historical corpora are not included. See [docs/ROADMAP.md](docs/ROADMAP.md).
+
+## Install
+
+```bash
+python -m venv .venv && . .venv/bin/activate
+pip install -e '.[dev]'
+pytest
+```
+
+Requires Python 3.10+, NumPy and SciPy.
+
+## Quick start
+
+```bash
+# a synthetic corpus (ground truth is written to a separate file)
+glyphognosis synth out/synth --n 400 --seed 1
+
+glyphognosis validate out/synth/corpus.json
+glyphognosis stats out/synth/corpus.json --baselines 100
+glyphognosis repeats out/synth/corpus.json
+
+# a complete blind experiment: generate, blind, split, solve, test against null, evaluate
+glyphognosis experiment out/run1 --seed 1
+
+# the same pipeline on a non-linguistic control should come out inconclusive
+glyphognosis experiment out/control --seed 1 --control iid_powerlaw
+```
+
+Your own data: write a corpus in the JSON schema (see
+[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)) or as plain text, one
+inscription per line:
+
+```
+INS0001	G001 G024 | G017? G001 [?] G039
+```
+
+`|` is a word divider, `?` an uncertain sign, `#` a damaged sign, `[?]` a
+missing sign and `X` an unreadable one. See `examples/`.
+
+## Reading the results
+
+Each experiment writes `results/report.md` and `results/metrics.json`.
+
+- **Verdict** is `inconclusive`, `partial` or `consistent`. A consistent
+  verdict means the key predicts held-out text in the reference language far
+  better than keys fitted to order-destroyed surrogates, and that independent
+  search restarts agree. It is not a decipherment.
+- **Underdetermined signs** are those whose assigned value is preferred over
+  the next best by less than the margin threshold. Treat their values as open.
+- **Scores** are log-likelihoods per event, not probabilities.
+
+## Repository rules
+
+- No personal names, personal information, local paths or credentials.
+- No texts later than the 1930s are quoted or cited.
+- No copyrighted datasets. Historical corpora stay in a local, git-ignored
+  `data/` directory and are never committed.
+
+## Licence
+
+MIT. See [LICENSE](LICENSE).
