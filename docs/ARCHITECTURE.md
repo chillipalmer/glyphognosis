@@ -209,8 +209,8 @@ needed tightening.
    transcriptions and reference-language resources for the historical
    benchmarks are modern works. The engine therefore ships importers and
    synthetic data only; historical corpora must be supplied locally by the
-   user and are never committed. This affects how phases 4 onward can be
-   documented and is flagged in the roadmap.
+   user, kept in a git-ignored `data/` directory, never committed or cited,
+   and referred to in reports by neutral local labels (decided policy).
 8. **Polyvalence, logograms and determinatives** cannot be fitted by a
    one-value-per-sign key. They need a mixture model (sign emits one of
    several values, or a whole word) with an explicit complexity penalty.

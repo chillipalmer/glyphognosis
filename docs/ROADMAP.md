@@ -75,13 +75,12 @@ withheld from the candidates.
 
 ## M7. Historical benchmarks
 
-Constraint: this repository does not quote, cite or redistribute texts later
-than the 1930s and names no individuals. Historical corpora therefore stay
-outside the repository. The engine provides importers and a local data
-directory that is git-ignored; benchmark scripts read from it if present and
-skip otherwise. Reported numbers will state the corpus by a neutral local
-label. How to document provenance within these rules needs a decision before
-this milestone starts.
+Decided policy: this repository does not quote, cite or redistribute texts
+later than the 1930s and names no individuals, so historical corpora are local
+data only. The engine provides importers; corpora live in a git-ignored
+`data/` directory on the user's machine and are never committed or cited.
+Benchmark scripts read from `data/` if present and skip otherwise, and reports
+refer to each corpus by a neutral local label.
 
 Order of scripts follows the brief: simpler alphabetic and syllabic systems
 first, then the first major syllabic benchmark, then complex logosyllabic
