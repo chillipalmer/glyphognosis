@@ -36,11 +36,11 @@ def test_easy_alphabetic_benchmark_beats_baselines(tmp_path):
     assert m["best_hypothesis"]["type_accuracy"] >= 0.9
     assert m["best_hypothesis"]["type_accuracy"] > m["frequency_rank_baseline"]["type_accuracy"]
     assert m["random_baseline"]["type_accuracy"] < 0.3
-    # signs reported as determined should be right
-    assert (m["margin_vs_accuracy"]["determined_accuracy"] or 0) >= 0.95
     # 4 null runs cannot reach alpha=0.05: verdict must not overclaim
     assert rec["solver"]["verdict"] == "inconclusive"
     assert "too few null runs" in rec["solver"]["verdict_reason"]
+    # and no sign-level claim survives an inconclusive verdict
+    assert m["margin_vs_accuracy"]["determined_signs"] == 0
 
 
 def test_experiment_is_reproducible(tmp_path):
@@ -60,3 +60,22 @@ def test_margins_flag_unseen_evidence():
     m = sign_margins(solver, key, solver.table_for(cipher))
     assert m["Q"]["margin"] == pytest.approx(0.0) and m["Q"]["occurrences"] == 0
     assert m["X"]["margin"] > 0
+
+
+def test_many_to_one_key_does_not_collapse(tmp_path):
+    """Regression: without the channel term this language (skewed towards 'bu' strings)
+    was decoded by mapping every sign to 'b' or 'u', which outscored the true key."""
+    rec = run_experiment(ExperimentConfig(seed=100, n_inscriptions=320, n_reference_texts=3000, restarts=3,
+                                          iters=20000, null_runs=1), tmp_path)
+    m = rec["metrics"]
+    assert m["best_hypothesis"]["type_accuracy"] >= 0.9
+    assert m["search_vs_model"]["gap_total_nats"] >= -1e-6
+
+
+def test_channel_term_penalises_collapse():
+    lm = NgramLM([list("abab"), list("baba"), list("abba")], order=2)
+    cipher = CipherText(units=[list("XYZW"), list("YXWZ")])
+    solver = SubstitutionSolver(lm, cipher.signs())
+    nt = solver.table_for(cipher)
+    one_to_one = solver.key_array({"X": "a", "Y": "b", "Z": "a", "W": "b"})
+    assert solver.channel_ll(one_to_one, nt) == pytest.approx(8 * np.log(0.5))  # 8 tokens, each unit written with 2 equally used signs

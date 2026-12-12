@@ -134,7 +134,7 @@ run/
    `evaluator/` and is not read by the solver.
 4. The solver phase reads only `solver_input/`. It fits keys on dev with
    simulated annealing (many restarts), scores them on val, computes per-sign
-   margins (single reassignments and pairwise swaps), and repeats the full
+   margins on val (single reassignments and pairwise swaps), and repeats the full
    procedure on bigram-preserving surrogates of the cipher to obtain a null
    distribution. Keeping first-order structure in the null means sequential
    regularity alone cannot pass; see BENCHMARKS.md for why this matters.
@@ -150,10 +150,24 @@ run/
 
 Any verdict other than inconclusive also lists underdetermined signs: those
 whose assigned value beats the best alternative (any single reassignment or
-pairwise swap) by less than the margin threshold (default 3 nats on dev).
+pairwise swap) by less than the margin threshold (default 3 nats, measured on
+held-out val; margins measured on the fitting data are inflated by the fit).
+An inconclusive verdict marks every sign underdetermined.
 Longer permutation cycles are not yet tested, so margins can be overconfident
 (see BENCHMARKS.md). "Consistent" means predictive consistency
 with the reference language; it is never reported as a decipherment.
+
+### Scoring a key
+
+A key is scored by the log-likelihood of the *cipher*, not only of the decoded
+text: log P(decoded units) under the reference language model plus
+log P(signs | units), where P(sign | unit) is the share of a unit's tokens
+written with that sign (fitted on dev; smoothed when applied to val). The
+second term charges a key for spreading one unit over many signs. Without it,
+a many-to-one key can map every sign onto the two or three units whose strings
+the language model finds most predictable, and outscore the true key; the
+first sweep found exactly this. Held-out scores and margins always use
+probabilities fitted on dev only.
 
 ## Hypothesis schema
 
@@ -188,7 +202,8 @@ needed tightening.
    scores over different event spaces, which are not comparable. A
    cipher-side likelihood (probability of the observed sign sequence under
    language model plus spelling model plus key) is required before automatic
-   script classification. This foundation therefore conditions on the script
+   script classification. The key score now includes the sign-given-unit
+   term; normalising per cipher token and adding the spelling model remain. This foundation therefore conditions on the script
    type (blind level 1) and says so in every report.
 3. **Nulls must gate, not just accompany.** The brief asks for baselines;
    here they decide the verdict. Non-linguistic controls run through the same

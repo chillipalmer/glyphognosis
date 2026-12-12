@@ -48,6 +48,7 @@ class ExperimentConfig:
     null_runs: int = 19  # 19 runs allow an empirical p as small as 0.05
     convergence_tolerance: float = 0.005
     margin_threshold: float = 3.0  # nats; below this a sign value is reported as underdetermined
+    margin_split: str = "val"  # data on which margins are measured: "val" (held-out) or "dev"
     alpha: float = 0.05
     null_kind: str = "chain1"  # surrogate used for the null; see stats.baselines
     stability_threshold: float = 0.8
@@ -111,7 +112,8 @@ def run_experiment(cfg: ExperimentConfig, run_dir: str | Path) -> dict[str, Any]
         "t_start": cfg.t_start, "t_end": cfg.t_end, "null_runs": cfg.null_runs,
         "use_dividers": scfg.word_dividers, "orthography": scfg.orthography,
         "stability_threshold": cfg.stability_threshold, "convergence_tolerance": cfg.convergence_tolerance,
-        "margin_threshold": cfg.margin_threshold, "alpha": cfg.alpha, "null_kind": cfg.null_kind, "equivalence_tolerance": cfg.equivalence_tolerance,
+        "margin_threshold": cfg.margin_threshold, "alpha": cfg.alpha, "null_kind": cfg.null_kind,
+        "margin_split": cfg.margin_split, "equivalence_tolerance": cfg.equivalence_tolerance,
     }
     (solver_dir / "params.json").write_text(json.dumps(params, indent=1))
 
@@ -149,8 +151,9 @@ def run_experiment(cfg: ExperimentConfig, run_dir: str | Path) -> dict[str, Any]
         }
     margins = out["sign_margins"]
     corr_all = {s: bool(set(best[s]) & set(ev.sign_values[s])) for s in best if ev.sign_kind.get(s) == "phonetic"}
-    det = [corr_all[s] for s in corr_all if margins[s]["margin"] >= out["margin_threshold"]]
-    und = [corr_all[s] for s in corr_all if margins[s]["margin"] < out["margin_threshold"]]
+    under = set(out["underdetermined_signs"])
+    det = [corr_all[s] for s in corr_all if s not in under]
+    und = [corr_all[s] for s in corr_all if s in under]
     metrics["margin_vs_accuracy"] = {
         "determined_signs": len(det), "determined_accuracy": float(np.mean(det)) if det else None,
         "underdetermined_signs": len(und), "underdetermined_accuracy": float(np.mean(und)) if und else None,
@@ -204,7 +207,9 @@ def _search_vs_model(solver_dir: Path, ev: Evaluator, best: dict[str, list[str]]
     true = solver.score(solver.key_array(true_map), nt) / nt.events
     return {"applicable": True, "true_key_dev_ll_per_event": true, "found_key_dev_ll_per_event": found,
             "gap_total_nats": (true - found) * nt.events,
-            "diagnosis": "search error" if true > found + 1e-9 else "model error or observational equivalence"}
+            "diagnosis": ("search error" if true > found + 1e-6 else
+                          "found the model optimum" if abs(true - found) <= 1e-6 else
+                          "model error or observational equivalence")}
 
 
 def _f(x: Any, nd: int = 3) -> str:
@@ -259,7 +264,8 @@ def render_report(r: dict[str, Any]) -> str:
         lines += ["", f"Stable signs: {sv['stable_signs']} (accuracy {_f(sv['stable_accuracy'])}); "
                       f"unstable signs: {sv['unstable_signs']} (accuracy {_f(sv['unstable_accuracy'])})."]
     mv = m["margin_vs_accuracy"]
-    lines += ["", f"Signs whose value beats every alternative by at least {s['margin_threshold']} nats on dev: "
+    lines += ["", f"Signs whose value beats every alternative by at least {s['margin_threshold']} nats on held-out data "
+                  "(none if the verdict is inconclusive): "
                   f"{mv['determined_signs']} (accuracy {_f(mv['determined_accuracy'])}). Underdetermined signs: "
                   f"{mv['underdetermined_signs']} (accuracy {_f(mv['underdetermined_accuracy'])})."]
     sv2 = m.get("search_vs_model", {})

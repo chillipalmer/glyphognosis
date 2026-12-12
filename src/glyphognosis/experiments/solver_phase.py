@@ -45,9 +45,9 @@ def fit_and_score(dev: CipherText, val: CipherText, lm: NgramLM, unit_freq: dict
         "rand_key": rand_key,
         "scores": {
             "dev_ll_per_event": per(best_dev, nt_dev),
-            "val_ll_per_event": per(solver.score(best_key, nt_val), nt_val),
-            "freq_baseline_val_ll_per_event": per(solver.score(freq_key, nt_val), nt_val),
-            "random_baseline_val_ll_per_event": per(solver.score(rand_key, nt_val), nt_val),
+            "val_ll_per_event": per(solver.score(best_key, nt_val, held_out=True), nt_val),
+            "freq_baseline_val_ll_per_event": per(solver.score(freq_key, nt_val, held_out=True), nt_val),
+            "random_baseline_val_ll_per_event": per(solver.score(rand_key, nt_val, held_out=True), nt_val),
             "val_events": nt_val.events,
         },
         "stability": stability(conv, solver.S),
@@ -80,15 +80,10 @@ def run(solver_dir: Path, out_dir: Path) -> dict[str, Any]:
         nt_val = solver.table_for(val)
         nt_dev = solver.table_for(dev)
         scores = {"dev_ll_per_event": sc / nt_dev.events,
-                  "val_ll_per_event": solver.score(key, nt_val) / nt_val.events}
+                  "val_ll_per_event": solver.score(key, nt_val, held_out=True) / nt_val.events}
         h = to_hypothesis(solver, key, scores, main["stability"] if rank == 0 else None,
                           params["orthography"], hid=f"H{len(hyps) + 1:02d}")
         hyps.append(h)
-    margins = sign_margins(solver, main["best_key"], solver.table_for(dev))
-    mthr = params.get("margin_threshold", 3.0)
-    under = sorted(s for s, m in margins.items() if m["margin"] < mthr)
-    hyps[0].open_questions = [f"sign {s} is underdetermined: margin {margins[s]['margin']:.2f} nats over "
-                              f"'{margins[s]['alternatives'][0]['value']}'" for s in under]
     # Observational equivalence: hypotheses whose held-out score is within tolerance of the best.
     tol = params.get("equivalence_tolerance", 0.01)
     best_val = hyps[0].scores["val_ll_per_event"]
@@ -134,8 +129,23 @@ def run(solver_dir: Path, out_dir: Path) -> dict[str, Any]:
         verdict = "consistent"
         reason = ("held-out fit beats the null and equally good restarts agree; this is predictive "
                   "consistency with the reference language, not proof of a reading")
+    # Per-sign margins. Measured on held-out val by default: margins on the
+    # data the key was fitted to are inflated by the fit itself (selection
+    # bias), which made small-corpus margins badly overconfident.
+    margins_dev = sign_margins(solver, main["best_key"], solver.table_for(dev))
+    margins_val = sign_margins(solver, main["best_key"], solver.table_for(val))
+    margin_split = params.get("margin_split", "val")
+    margins = margins_val if margin_split == "val" else margins_dev
+    mthr = params.get("margin_threshold", 3.0)
+    if verdict == "inconclusive":
+        under = sorted(margins)  # no sign-level claim survives a failed global test
+    else:
+        under = sorted(s for s, m in margins.items() if m["margin"] < mthr)
+    hyps[0].open_questions = [f"sign {s} is underdetermined: {margin_split} margin {margins[s]['margin']:.2f} nats"
+                              for s in under]
     if verdict != "inconclusive" and under:
-        reason += f"; {len(under)} of {len(margins)} signs remain underdetermined (margin < {mthr} nats)"
+        reason += (f"; {len(under)} of {len(margins)} signs remain underdetermined "
+                   f"({margin_split} margin < {mthr} nats)")
 
     out_dir.mkdir(parents=True, exist_ok=True)
     payload = {
@@ -148,6 +158,8 @@ def run(solver_dir: Path, out_dir: Path) -> dict[str, Any]:
         "mean_sign_stability": mean_stab,
         "restarts_converged": main["n_converged"],
         "sign_margins": margins,
+        "sign_margins_dev": margins_dev,
+        "margin_split": margin_split,
         "underdetermined_signs": under,
         "margin_threshold": mthr,
         "verdict": verdict,

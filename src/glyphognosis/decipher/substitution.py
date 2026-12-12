@@ -59,13 +59,22 @@ class NgramTable:
         self.grams = np.array(grams, dtype=np.int64).reshape(-1, order)
         self.counts = np.array([cnt[g] for g in grams], dtype=float)
         self.events = float(self.counts.sum())
+        sc = Counter(sign_index[x] for u in cipher.units for x in u if x is not None and x in sign_index)
+        self.sign_counts = np.array([sc.get(i, 0) for i in range(boundary)], dtype=float)
         n_signs = boundary + 1
         self.by_sign: list[np.ndarray] = [np.nonzero((self.grams == s).any(axis=1))[0] for s in range(n_signs)]
 
 
 class SubstitutionSolver:
-    def __init__(self, lm: NgramLM, sign_inventory: Sequence[str], seed: int = 0):
+    def __init__(self, lm: NgramLM, sign_inventory: Sequence[str], seed: int = 0, channel: bool = True):
         self.lm = lm
+        # channel=True scores log P(cipher) = log P(plain) + log P(signs | units), where
+        # P(sign | unit) is the share of the unit's tokens written with that sign. Without
+        # the channel term, many-to-one keys can collapse every sign onto a few units whose
+        # strings the language model finds highly predictable ("bububu..."), which can score
+        # better than the true key.
+        self.channel = channel
+        self.fit_counts: np.ndarray | None = None
         self.signs = list(sign_inventory)
         self.sign_index = {s: i for i, s in enumerate(self.signs)}
         self.S = len(self.signs)  # boundary pseudo-sign index
@@ -80,10 +89,33 @@ class SubstitutionSolver:
             return self.table[mapped[:, 0], mapped[:, 1], mapped[:, 2]]
         return self.table[mapped[:, 0], mapped[:, 1]]
 
-    def score(self, key: np.ndarray, nt: NgramTable) -> float:
-        if len(nt.counts) == 0:
+    def channel_ll(self, key: np.ndarray, nt: NgramTable, fit_counts: np.ndarray | None = None,
+                   smoothing: float = 0.5) -> float:
+        """Sum over cipher tokens of log P(sign | unit assigned by key).
+
+        With ``fit_counts`` None the probabilities are estimated on ``nt`` itself
+        (maximum likelihood, used during fitting). Otherwise they come from
+        ``fit_counts`` with additive smoothing, for held-out scoring.
+        """
+        if not self.channel:
             return 0.0
-        return float((nt.counts * self._lp(key, nt.grams)).sum())
+        c_eval = nt.sign_counts
+        k = key[: self.S]
+        if fit_counts is None:
+            tot = np.bincount(k, weights=c_eval, minlength=self.lm.V)
+            nz = c_eval > 0
+            return float((c_eval[nz] * np.log(c_eval[nz])).sum() - (tot[tot > 0] * np.log(tot[tot > 0])).sum())
+        n_u = np.bincount(k, minlength=self.lm.V)
+        tot = np.bincount(k, weights=fit_counts, minlength=self.lm.V)
+        p = (fit_counts + smoothing) / (tot[k] + smoothing * n_u[k])
+        return float((c_eval * np.log(p)).sum())
+
+    def score(self, key: np.ndarray, nt: NgramTable, held_out: bool = False) -> float:
+        lm_part = float((nt.counts * self._lp(key, nt.grams)).sum()) if len(nt.counts) else 0.0
+        fit = self.fit_counts if held_out else None
+        if held_out and fit is None:
+            raise ValueError("held-out scoring needs fit_counts; call solve() or set fit_counts first")
+        return lm_part + self.channel_ll(key, nt, fit)
 
     def key_array(self, mapping: dict[str, str]) -> np.ndarray:
         k = np.full(self.S + 1, self.lm.B, dtype=np.int64)
@@ -123,6 +155,15 @@ class SubstitutionSolver:
             return key, self.score(key, nt)
         U = [self.lm.index[u] for u in self.lm.units]
         cur = self.score(key, nt)
+        # Incremental channel term: it depends on unit totals C_u only, via -C_u log C_u.
+        cnt = nt.sign_counts
+        tot = np.bincount(key[: self.S], weights=cnt, minlength=self.lm.V) if self.channel else None
+        xlogx = lambda x: x * math.log(x) if x > 0 else 0.0
+
+        def ch_delta(changes: dict[int, float]) -> float:
+            if not self.channel:
+                return 0.0
+            return -sum(xlogx(tot[u] + d) - xlogx(tot[u]) for u, d in changes.items())
         best, best_key = cur, key.copy()
         for it in range(iters):
             t = t_start * (t_end / t_start) ** (it / max(1, iters - 1))
@@ -136,9 +177,13 @@ class SubstitutionSolver:
                 before = float((nt.counts[idx] * self._lp(key, nt.grams[idx])).sum())
                 key[i] = new
                 after = float((nt.counts[idx] * self._lp(key, nt.grams[idx])).sum())
-                delta = after - before
+                chg = {int(old): -cnt[i], int(new): cnt[i]}
+                delta = after - before + ch_delta(chg)
                 if delta >= 0 or rng.random() < math.exp(delta / t):
                     cur += delta
+                    if self.channel:
+                        tot[old] -= cnt[i]
+                        tot[new] += cnt[i]
                 else:
                     key[i] = old
             else:
@@ -146,12 +191,17 @@ class SubstitutionSolver:
                 if key[i] == key[j]:
                     continue
                 idx = np.union1d(nt.by_sign[i], nt.by_sign[j])
+                a, b = int(key[i]), int(key[j])
                 before = float((nt.counts[idx] * self._lp(key, nt.grams[idx])).sum())
                 key[i], key[j] = key[j], key[i]
                 after = float((nt.counts[idx] * self._lp(key, nt.grams[idx])).sum())
-                delta = after - before
+                d_ab = cnt[j] - cnt[i]
+                delta = after - before + ch_delta({a: d_ab, b: -d_ab})
                 if delta >= 0 or rng.random() < math.exp(delta / t):
                     cur += delta
+                    if self.channel:
+                        tot[a] += d_ab
+                        tot[b] -= d_ab
                 else:
                     key[i], key[j] = key[j], key[i]
             if cur > best:
@@ -167,6 +217,7 @@ class SubstitutionSolver:
         the same across corpus sizes.
         """
         nt = self.table_for(dev)
+        self.fit_counts = nt.sign_counts.copy()
         scale = max(nt.events, 1.0) / 1000.0
         lock_idx = {self.sign_index[s] for s in (locked or {}) if s in self.sign_index}
         results = []
@@ -204,8 +255,11 @@ def sign_margins(solver: SubstitutionSolver, key: np.ndarray, nt: NgramTable,
     out: dict[str, dict] = {}
     U = [solver.lm.index[u] for u in solver.lm.units]
     k = key.copy()
+    held_out = solver.fit_counts is not None and not np.array_equal(nt.sign_counts, solver.fit_counts)
+    fit = solver.fit_counts if held_out else None
+
     def local(idx):
-        return float((nt.counts[idx] * solver._lp(k, nt.grams[idx])).sum())
+        return float((nt.counts[idx] * solver._lp(k, nt.grams[idx])).sum()) + solver.channel_ll(k, nt, fit)
 
     swap_deficit = np.full((solver.S, solver.S), np.inf)
     if swaps:
@@ -279,7 +333,7 @@ def to_hypothesis(solver: SubstitutionSolver, key: np.ndarray, scores: dict[str,
         ],
         scores=scores,
         score_definitions={
-            "dev_ll_per_event": "mean natural-log LM likelihood per decoded n-gram event on dev cipher",
+            "dev_ll_per_event": "(LM log-likelihood of decoded text + log P(signs | units)) on dev cipher, divided by the number of LM n-gram events",
             "val_ll_per_event": "same, on held-out validation cipher, key fitted on dev only",
         },
         complexity={"signs": solver.S, "distinct_values_used": used},

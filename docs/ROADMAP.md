@@ -42,7 +42,7 @@ structured sequences differ from their shuffles. *(tests/test_stats.py)*
 - non-linguistic controls come out inconclusive;
 - too few null runs can never yield a positive verdict.
 
-## M4. Evidence sweeps (next)
+## M4. Evidence sweeps (in progress)
 
 - Sweep corpus size, damage, homophony and divider loss; plot accuracy,
   verdict and margin calibration against each. Find the minimum corpus at
@@ -52,6 +52,12 @@ structured sequences differ from their shuffles. *(tests/test_stats.py)*
 
 **Acceptance:** curves are reproducible from one command; margin bins are
 monotone in accuracy; controls stay inconclusive at every size.
+
+Status: the size sweep for four script types and the margin calibration are
+done (BENCHMARKS.md). Not yet met: the positional-slot control still reaches
+*partial*, controls have not been swept across sizes, and margin bins are
+not strictly monotone for the syllabary. Still to sweep: damage, homophony,
+reference-sample size and reference-language distance.
 
 ## M5. Unknown script type and spelling (blind levels 2 and 3)
 
