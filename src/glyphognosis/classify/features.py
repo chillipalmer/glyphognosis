@@ -33,13 +33,44 @@ FEATURE_NAMES = [
     "mean_word_len",           # mean word length in signs (dividers only; else inscription length)
     "word_len_cv",             # coefficient of variation of word length
     "repeat_bigram_share",     # share of bigram tokens whose bigram occurs at least twice
-    "initial_kl",              # divergence of word/inscription-initial sign distribution from overall
-    "final_kl",                # same for final position
+    "edge_kl_hi",              # larger of the start/end divergences from the overall sign distribution
+    "edge_kl_lo",              # smaller of the two (direction-free: reading order may be unknown)
     "adjacent_repeat",         # share of positions where a sign repeats its predecessor
     "alt_class_share",         # token share of the smaller class in the best two-class alternation split
     "alt_crossing",            # share of adjacent pairs that cross that split
     "alt_gain",                # crossing share minus what random classes of the same sizes would give
+    "edge_only_hi",            # token share of signs confined to one edge, the larger edge
+    "edge_only_lo",            # same, the smaller edge
+    "edge_only_types",         # share of sign types (seen 3+ times) confined to one edge
+    "short_unit_share",        # share of units (words or inscriptions) of one or two signs
+    "log_types_per_unit_len",  # log(types) minus log(mean unit length): inventory per position
 ]
+
+
+def edge_confinement(units: list[list[str | None]], min_count: int = 3, purity: float = 0.9
+                     ) -> tuple[float, float, float]:
+    """How many signs live only at the start or only at the end of units.
+
+    Word signs followed by ending signs (or classifier signs) put whole sign
+    classes at fixed positions; sound signs move around. Signs of length-1
+    units count for neither edge.
+    """
+    tot, ini, fin = Counter(), Counter(), Counter()
+    for u in units:
+        u = [s for s in u if s is not None]
+        for s in u:
+            tot[s] += 1
+        if len(u) >= 2:
+            ini[u[0]] += 1
+            fin[u[-1]] += 1
+    n = sum(tot.values())
+    if not n:
+        return 0.0, 0.0, 0.0
+    i_only = [s for s, c in tot.items() if c >= min_count and ini[s] / c >= purity]
+    f_only = [s for s, c in tot.items() if c >= min_count and fin[s] / c >= purity]
+    common = [s for s, c in tot.items() if c >= min_count]
+    return (sum(tot[s] for s in i_only) / n, sum(tot[s] for s in f_only) / n,
+            (len(i_only) + len(f_only)) / len(common) if common else 0.0)
 
 
 def alternation_split(units: list[list[str | None]], max_types: int = 80) -> tuple[float, float, float]:
@@ -128,7 +159,13 @@ def features(corpus: Corpus) -> dict[str, float]:
     adj = sum(1 for q in seqs for a, b in zip(q, q[1:]) if a is not None and a == b)
     adj_tot = sum(1 for q in seqs for a, b in zip(q, q[1:]) if a is not None and b is not None)
     alt_share, alt_cross, alt_gain = alternation_split(units)
+    i_only, f_only, edge_types = edge_confinement(units)
     out = {
+        "initial_only_share": i_only,
+        "final_only_share": f_only,
+        "edge_only_types": edge_types,
+        "short_unit_share": float(np.mean([len(u) <= 2 for u in units])) if units else 0.0,
+        "log_types_per_unit_len": math.log(max(k, 1)) - math.log(max(1e-9, float(np.mean(lens)))) if lens else 0.0,
         "alt_class_share": alt_share,
         "alt_crossing": alt_cross,
         "alt_gain": alt_gain,
@@ -151,4 +188,10 @@ def features(corpus: Corpus) -> dict[str, float]:
         "final_kl": _kl(fin, uni),
         "adjacent_repeat": adj / adj_tot if adj_tot else 0.0,
     }
-    return {k2: float(out[k2]) for k2 in FEATURE_NAMES}
+    # Direction-free pairs: a corpus stored in reverse reading order gives the same values.
+    out["edge_kl_hi"], out["edge_kl_lo"] = max(out["initial_kl"], out["final_kl"]), min(out["initial_kl"], out["final_kl"])
+    out["edge_only_hi"], out["edge_only_lo"] = (max(out["initial_only_share"], out["final_only_share"]),
+                                                min(out["initial_only_share"], out["final_only_share"]))
+    # Current features first; older direction-specific ones kept so earlier model files still load.
+    return {**{k2: float(out[k2]) for k2 in FEATURE_NAMES},
+            **{k2: float(v) for k2, v in out.items() if k2 not in FEATURE_NAMES}}

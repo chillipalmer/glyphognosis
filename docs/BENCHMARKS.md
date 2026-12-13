@@ -42,10 +42,10 @@ language and the right script type.
 | Non-linguistic controls | 27 | 0 positive | none |
 | **All 141 sweep runs** | | no "consistent" verdict below 91% | 99.7% of claimed signs correct in the distance sweep |
 
-Script-type detection (sections at the end, 0.6.0): from signs alone, 91% to
-94% right on new synthetic languages across wide settings (96% to 99% when it
-answers) and 79% under conditions never seen in training (89% when it
-answers). With a candidate language, the spelling convention was answered
+Script-type detection (sections at the end, 0.7.0): from signs alone, 83% right
+on a stress set of conditions never seen in training, 94% when it answers,
+with stated confidence close to observed accuracy (0.6.0: 68%, 76%, badly
+overconfident). It declines more often than before (about 30%). With a candidate language, the spelling convention was answered
 correctly in 29 of 31 blind runs, including "none of these" for every
 word-sign script and non-linguistic control, and never wrongly with
 confidence.
@@ -309,9 +309,9 @@ The large damaged and polyvalent cases that 0.3.0 left inconclusive are now
 consistent. In the polyvalent case one claimed sign is wrong (a sign with two
 true values, which the model cannot represent).
 
-## Script type from signs alone (0.6.0)
+## Script type from signs alone (0.7.0)
 
-`python benchmarks/train_script_classifier.py OUT --train 8000 --test 1000 --install`
+`python benchmarks/train_script_classifier.py OUT --train 12000 --test 1000 --compare OLD_MODEL.json --install`
 
 No candidate language. Six classes: alphabetic, consonant-only (abjad),
 syllabic, mixed logo-syllabic, logographic, non-linguistic control. Every
@@ -319,79 +319,121 @@ corpus is freshly generated with random language parameters, script
 parameters, damage and size (about 20 to 600 inscriptions). Training,
 calibration and test sets use disjoint seed ranges, so every test corpus is
 in a language the classifier has never seen. The classifier answers
-*undetermined* when its top probability is below 0.8.
+*undetermined* when its top probability is below 0.8 or when the corpus is
+unlike every calibration corpus.
 
-Changes since 0.5.0: an alternation-split feature (do the signs fall into two
-classes that alternate, as vowels and consonants do), and training over
-"wide" ranges (6 to 20 consonants, 2 to 6 vowels, 0 to 90% closed
-syllables, 1 to 5 syllable stems, 100 to 1500 stems, flatter and steeper word
-frequencies) covering both the 0.5.0 training and shifted test ranges.
-Temperature fitted on 2000 separate calibration corpora: 0.73.
+### What changed in 0.7.0 and how it was tested
 
-The *novel* set varies things that training never varies: formulaic texts,
-transcription errors (2 to 8%), heavy loss (10 to 25% of signs), steeper
-word-frequency curves, and texts of one to three words. It measures how the
-classifier copes with the unexpected, not how well it fits.
+- **Training data** ("robust2"): the 0.6.0 wide ranges plus, each present
+  part of the time, formulaic texts, copying errors (up to 8%), loss (up to
+  25%), flagged damage, one-word texts, steep word-frequency curves,
+  interchangeable signs (up to 80% of sounds, up to 4 extra signs each), signs
+  with two values, number tallies, and reversed storage order.
+- **Features**: signs confined to word starts or ends (word signs followed by
+  endings), short-unit share, inventory per position; the start and end
+  features are now direction-free (larger and smaller of the two), so a
+  corpus stored in reverse gives the same values. Two features still depend
+  on direction slightly (type growth and the conditional entropy estimate).
+- **Model**: an average of five small neural networks (one hidden layer of 48
+  units), each trained on a bootstrap resample, then one temperature
+  (1.33, fitted on 3000 separate calibration corpora). On validation corpora
+  this was better calibrated under unfamiliar conditions than one network or
+  a linear model.
+- **Familiarity check**: a distance from the calibration corpora in feature
+  space; beyond the 99.5th percentile the classifier declines. It flags only
+  1% to 2% of test corpora, so it is a backstop, not the main safeguard.
 
-| Test set (1000 corpora each) | Model | Accuracy, always answering | Declines | Accuracy when it answers |
-|---|---|---|---|---|
-| wide (training ranges) | 0.6.0 | 0.911 | 20.6% | 0.960 |
-| narrow (0.5.0 training ranges) | 0.6.0 | 0.942 | 14.6% | 0.986 |
-| shifted (0.5.0 shifted test) | 0.6.0 | 0.935 | 15.9% | 0.981 |
-| novel | 0.6.0 | 0.786 | 28.1% | 0.889 |
-| shifted | new features, narrow training | 0.923 | 12.3% | 0.966 |
-| novel | new features, narrow training | 0.792 | 20.9% | 0.869 |
+The test was done in two rounds, and both are reported. A stress set
+("unseen": heavy interchangeable signs, signs with two values, number
+tallies, reversed order) was fixed before tuning. The first 0.7.0 model,
+trained without those conditions, failed it: **55% right, 67% when
+answering, and badly overconfident** (corpora it called 97%+ certain were
+right 76% of the time). Interchangeable signs inflate the sign inventory,
+so alphabets looked like syllabaries and word-sign scripts like mixed ones;
+reversed order broke the start/end features. Those conditions were then added
+to training, which made "unseen" a development set. A second stress set
+("unseen2": vowel-heavy syllables, many word classes, rich inflection, 5 to 6
+interchangeable signs per sound, near-total word-sign use in mixed scripts)
+was fixed before the final model was trained and evaluated once.
 
-For reference, 0.5.0 scored 0.861 on the shifted set (0.933 when answering).
-Most of the gain there comes from the alternation feature: consonant-only
-scripts taken for alphabets fell from 31% to 2% on the shifted set. Wider
-training adds a little on top and makes the classifier decline more often
-when unsure.
+### Results (1000 corpora per set; "0.6.0" is the previous model on the same corpora)
 
-Confusion, shifted set (rows true, columns predicted, always answering):
-
-| true \ predicted | alphabetic | abjad | syllabic | logosyllabic | logographic | non-linguistic |
+| Test set | Model | Accuracy | Declines | Accuracy when it answers | Calibration error | Word-sign scripts right |
 |---|---|---|---|---|---|---|
-| alphabetic | 0.99 | 0.00 | 0.01 | 0.00 | 0.00 | 0.00 |
-| abjad | 0.02 | 0.86 | 0.11 | 0.00 | 0.00 | 0.01 |
-| syllabic | 0.00 | 0.00 | 0.77 | 0.19 | 0.01 | 0.03 |
-| logosyllabic | 0.00 | 0.00 | 0.01 | 0.99 | 0.01 | 0.00 |
-| logographic | 0.00 | 0.00 | 0.00 | 0.02 | 0.98 | 0.00 |
-| non-linguistic | 0.00 | 0.01 | 0.01 | 0.00 | 0.00 | 0.98 |
+| **unseen2 (clean test)** | **0.7.0** | **0.830** | 29.6% | **0.940** | **0.036** | **0.91** |
+| unseen2 (clean test) | 0.6.0 | 0.684 | 25.6% | 0.761 | 0.197 | 0.45 |
+| unseen (development) | 0.7.0 | 0.816 | 34.8% | 0.937 | 0.024 | 0.85 |
+| unseen (development) | 0.6.0 | 0.536 | 26.6% | 0.605 | 0.342 | 0.03 |
+| novel (0.6.0 stress set) | 0.7.0 | 0.815 | 38.5% | 0.941 | 0.008 | 0.65 |
+| novel (0.6.0 stress set) | 0.6.0 | 0.776 | 29.1% | 0.877 | 0.084 | 0.44 |
+| robust (training ranges) | 0.7.0 | 0.882 | 26.4% | 0.971 | 0.012 | 0.92 |
+| robust (training ranges) | 0.6.0 | 0.873 | 20.9% | 0.949 | 0.025 | 0.86 |
+| wide (0.6.0 training ranges) | 0.7.0 | 0.916 | 22.4% | 0.979 | 0.023 | 0.91 |
+| wide (0.6.0 training ranges) | 0.6.0 | 0.897 | 18.5% | 0.962 | 0.008 | 0.94 |
+| shifted (0.5.0 test) | 0.7.0 | 0.953 | 16.3% | 0.986 | 0.030 | 0.98 |
+| shifted (0.5.0 test) | 0.6.0 | 0.925 | 16.3% | 0.971 | 0.009 | 0.98 |
 
-Confusion, novel set:
+Calibration error: the gap between stated confidence and observed accuracy,
+averaged over confidence bins weighted by corpus count. "Word-sign scripts
+right": accuracy on the logographic corpora only. (0.6.0 here is scored with
+its own 0.8 threshold and no familiarity check.)
 
-| true \ predicted | alphabetic | abjad | syllabic | logosyllabic | logographic | non-linguistic |
-|---|---|---|---|---|---|---|
-| alphabetic | 0.90 | 0.06 | 0.04 | 0.00 | 0.00 | 0.00 |
-| abjad | 0.04 | 0.90 | 0.06 | 0.00 | 0.00 | 0.00 |
-| syllabic | 0.03 | 0.13 | 0.74 | 0.09 | 0.01 | 0.01 |
-| logosyllabic | 0.00 | 0.01 | 0.09 | 0.82 | 0.08 | 0.01 |
-| logographic | 0.05 | 0.03 | 0.40 | 0.12 | 0.39 | 0.00 |
-| non-linguistic | 0.00 | 0.03 | 0.01 | 0.01 | 0.02 | 0.93 |
+Calibration of the top probability, 0.7.0:
 
-Calibration of the top probability:
-
-| stated | shifted: n, observed | novel: n, observed |
+| stated | novel: n, observed | unseen2: n, observed |
 |---|---|---|
-| below 0.50 | 9, 0.67 | 42, 0.36 |
-| 0.50 to 0.80 | 150, 0.69 | 239, 0.55 |
-| 0.80 to 0.90 | 100, 0.90 | 127, 0.65 |
-| 0.90 to 0.97 | 158, 0.98 | 172, 0.87 |
-| 0.97 to 1.00 | 583, 1.00 | 420, 0.97 |
+| below 0.50 | 78, 0.44 | 46, 0.52 |
+| 0.50 to 0.80 | 293, 0.65 | 245, 0.58 |
+| 0.80 to 0.90 | 122, 0.84 | 118, 0.82 |
+| 0.90 to 0.97 | 142, 0.92 | 163, 0.90 |
+| 0.97 to 1.00 | 365, 0.99 | 428, 0.99 |
 
-Novel set by corpus size: 65% right below 300 sign tokens (76% when it
-answers), 80% at 300 to 1000, 88% at 1000 to 3000, 92% above.
+0.6.0 on the novel set for comparison: 0.65 observed at 0.80 to 0.90, 0.87 at
+0.90 to 0.97.
 
-Reading: within and near the training ranges the stated probabilities are
-honest. Under conditions never seen in training, the classifier declines
-more, but it is still overconfident between 0.8 and 0.97. Logographic corpora
-of very short texts are the main failure: 40% are taken for syllabaries,
-because a few hundred word signs in one- to three-word texts look like a
-large syllabary. Non-linguistic controls are recognised 93% to 98% of the
-time; a control taken for a script is still possible, so the null and decoy
-tests remain the safeguard downstream. All of this is synthetic; no real
-corpus has been used to check calibration.
+Confusion, unseen2 (rows true, columns predicted, always answering):
+
+| true \ predicted | alphabetic | abjad | syllabic | logosyllabic | logographic | non-linguistic |
+|---|---|---|---|---|---|---|
+| alphabetic | 0.93 | 0.04 | 0.03 | 0.01 | 0.00 | 0.00 |
+| abjad | 0.03 | 0.81 | 0.15 | 0.00 | 0.01 | 0.01 |
+| syllabic | 0.03 | 0.10 | 0.79 | 0.07 | 0.01 | 0.01 |
+| logosyllabic | 0.00 | 0.00 | 0.01 | 0.52 | 0.47 | 0.00 |
+| logographic | 0.01 | 0.01 | 0.04 | 0.04 | 0.91 | 0.00 |
+| non-linguistic | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 1.00 |
+
+Confusion, novel:
+
+| true \ predicted | alphabetic | abjad | syllabic | logosyllabic | logographic | non-linguistic |
+|---|---|---|---|---|---|---|
+| alphabetic | 0.96 | 0.03 | 0.02 | 0.00 | 0.00 | 0.00 |
+| abjad | 0.08 | 0.84 | 0.07 | 0.00 | 0.01 | 0.00 |
+| syllabic | 0.10 | 0.10 | 0.69 | 0.07 | 0.03 | 0.00 |
+| logosyllabic | 0.00 | 0.01 | 0.18 | 0.71 | 0.11 | 0.00 |
+| logographic | 0.00 | 0.01 | 0.25 | 0.09 | 0.65 | 0.00 |
+| non-linguistic | 0.00 | 0.01 | 0.00 | 0.00 | 0.00 | 0.99 |
+
+Novel set by corpus size: 70% right below 300 sign tokens (89% when it
+answers; it declines 59% of these), 82% at 300 to 1000, 91% at 1000 to
+3000, 97% above.
+
+Reading:
+- Under conditions never seen in training the stated probabilities are now
+  close to honest, slightly high (about 0.82 to 0.84 observed at 0.80 to 0.90,
+  0.90 to 0.92 at 0.90 to 0.97). Below 0.80 it declines, as intended.
+- The price is caution: it declines on 22% to 39% of corpora away from the
+  easiest settings, and on most very small ones.
+- Word-sign scripts of very short texts: taken for syllabaries 25% of the time
+  (was 40%), and the classifier now mostly declines on them instead.
+- Mixed scripts that write nearly every frequent word with a word sign are
+  called logographic about half the time. Arguably both answers are partly
+  right; treat "logosyllabic vs logographic" as a soft boundary.
+- Interchangeable signs remain the main confound for sound-based scripts:
+  with many of them, an alphabet or consonant script has a syllabary-sized
+  inventory.
+- Controls are recognised 99% to 100% of the time in the stress sets, but controls are not
+  degraded in any set; a damaged non-linguistic corpus has not been tested.
+- All of this is synthetic; no real corpus has been used to check calibration.
 
 ## Spelling convention with a candidate language (0.6.0)
 
@@ -437,6 +479,10 @@ right), not the convention choice.
 
 ## Changes and why
 
+- **0.7.0: hardened script-type classifier.** A first attempt failed a stress
+  set fixed in advance (55% right, overconfident); training on those
+  conditions, direction-free features and an averaged ensemble brought a
+  second, fresh stress set to 83% (94% when answering) with honest confidence.
 - **0.6.0: "none of these" spellings.** In 0.5.0 a word-sign script or a
   non-linguistic control still got a confident spelling convention. A
   convention now has to pass the decoy test and the null as well as fit best.
@@ -473,8 +519,9 @@ right), not the convention choice.
    only one restart reaches the best reading.
 3. **Polyvalence is not modelled.**
 4. **Script type: synthetic only.** Detection works on synthetic scripts
-   (sections above) but is overconfident under unseen conditions, weak on
-   word-sign corpora of very short texts, and has not been checked on any real
-   corpus. Only four spelling conventions are tried.
+   (sections above). It declines often on small or unusual corpora, many
+   interchangeable signs still make sound scripts look syllabic, controls have
+   not been tested with damage, and nothing has been checked on a real corpus.
+   Only four spelling conventions are tried.
 5. **Cost.** Each run now fits the reading 1 + 19 + 19 times; a syllabic run
    takes about 10 minutes on one core.

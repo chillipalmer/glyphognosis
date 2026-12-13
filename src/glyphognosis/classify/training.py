@@ -35,6 +35,29 @@ RANGES = {
               "n_formulas": (5, 30), "p_formula": (0.3, 0.7), "p_missing": (0.1, 0.25),
               "p_transcription_error": (0.02, 0.08)},
 }
+# 0.7.0 training: the wide ranges plus the damage and text styles of the "novel" set,
+# drawn independently (so any mix can occur, including none).
+RANGES["robust"] = dict(RANGES["wide"], words_max=(1, 16), rank_exponent=(0.7, 1.7),
+                        mix={"n_formulas": (5, 30), "p_formula": (0.0, 0.7), "p_missing": (0.0, 0.25),
+                             "p_transcription_error": (0.0, 0.08), "p_damage": (0.0, 0.2)})
+# Frozen before any 0.7.0 tuning and used once, for the final report: conditions never
+# varied in any training set (heavy homophony, polyvalence, numeral tails, reversed
+# reading order), on top of the robust ranges.
+RANGES["unseen"] = dict(RANGES["robust"], extra={"p_homophone": (0.4, 0.8), "max_homophones": (2, 4),
+                                                 "p_polyvalent": (0.1, 0.3), "p_numeral_tail": (0.3, 0.7),
+                                                 "p_rtl": 0.5})
+# 0.7.0 final training: robust plus the "unseen" conditions, each present half the time.
+# (The first 0.7.0 model, trained on "robust", failed on "unseen": 55% right and badly
+# overconfident. "unseen" therefore stopped being a clean test; "unseen2" replaces it.)
+RANGES["robust2"] = dict(RANGES["robust"], extra={"p_homophone": (0.0, 0.8), "max_homophones": (1, 4),
+                                                  "p_polyvalent": (0.0, 0.3), "p_numeral_tail": (0.0, 0.7),
+                                                  "p_rtl": 0.5}, extra_mix=True)
+# Frozen before the robust2 model was trained; evaluated once. Conditions never varied in
+# training: vowel-initial-heavy syllable structure, many word classes, rich inflection,
+# 5 to 6 interchangeable signs per sound, near-total word-sign use in mixed scripts.
+RANGES["unseen2"] = dict(RANGES["robust2"], v=(0.3, 0.7), n_word_classes=(6, 10), n_suffixes=(10, 25),
+                         p_inflected=(0.8, 1.0), extra=dict(RANGES["robust2"]["extra"], max_homophones=(5, 6)),
+                         n_logograms=(200, 400), p_logogram_use=(0.95, 1.0))
 RANGES["train"] = RANGES["narrow"]  # name used by 0.5.0
 
 
@@ -69,6 +92,32 @@ def random_sample(seed: int, sizes: tuple[int, int] = (20, 600), ranges: str = "
                         p_missing=(rng.uniform(*R["p_missing"]) if "p_missing" in R
                                    else rng.choice([0.0, rng.uniform(0, 0.1)])),
                         p_transcription_error=rng.uniform(*R.get("p_transcription_error", (0.0, 0.0))))
+    rng2 = random.Random(f"clf-extra-{seed}")  # separate stream: older ranges keep their samples
+    if "mix" in R:
+        M = R["mix"]
+        if rng2.random() < 0.5:
+            lcfg = dataclasses.replace(lcfg, n_formulas=rng2.randint(*M["n_formulas"]), p_formula=rng2.uniform(*M["p_formula"]))
+        scfg = dataclasses.replace(
+            scfg,
+            p_missing=rng2.choice([0.0, rng2.uniform(*M["p_missing"])]),
+            p_transcription_error=rng2.choice([0.0, rng2.uniform(*M["p_transcription_error"])]),
+            p_damage=rng2.choice([0.0, rng2.uniform(*M["p_damage"])]))
+    if "extra" in R:
+        E = R["extra"]
+        on = (lambda: rng2.random() < 0.5) if R.get("extra_mix") else (lambda: True)
+        scfg = dataclasses.replace(scfg, p_homophone=rng2.uniform(*E["p_homophone"]) if on() else scfg.p_homophone,
+                                   max_homophones=rng2.randint(*E["max_homophones"]),
+                                   p_polyvalent=rng2.uniform(*E["p_polyvalent"]) if on() else 0.0,
+                                   p_numeral_tail=rng2.uniform(*E["p_numeral_tail"]) if on() else 0.0,
+                                   direction="rtl" if rng2.random() < E["p_rtl"] else "ltr")
+    if "v" in R:  # language-structure overrides (unseen2)
+        lcfg = dataclasses.replace(
+            lcfg, syllable_shapes=dict(lcfg.syllable_shapes, V=rng2.uniform(*R["v"])),
+            n_word_classes=rng2.randint(*R["n_word_classes"]), n_suffixes=rng2.randint(*R["n_suffixes"]),
+            p_inflected=rng2.uniform(*R["p_inflected"]))
+        if kind == "logosyllabic":
+            scfg = dataclasses.replace(scfg, n_logograms=rng2.randint(*R["n_logograms"]),
+                                       p_logogram_use=rng2.uniform(*R["p_logogram_use"]))
     for _ in range(6):  # small inventories with short stems cannot supply many distinct stems
         try:
             b = generate(lcfg, scfg, n)

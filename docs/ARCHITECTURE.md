@@ -185,21 +185,25 @@ still follow the language's words, yet it fails the null.
 `classify/` estimates script type from the signs alone, for corpora with no
 candidate language. Features are language-free: inventory size and its growth
 with corpus size, hapax share, entropies, rank-frequency slope, word lengths
-and their spread (when dividers exist), repeated pairs, and how the sign
-distribution at word starts and ends differs from the overall one, and an
-*alternation split*: the two-class division of the signs that maximises how
-often adjacent signs fall in different classes (as vowels and consonants
-alternate), with the share of crossings beyond chance. A
-multinomial logistic model is trained on freshly generated synthetic corpora
-of six kinds (alphabetic, consonant-only, syllabic, mixed logo-syllabic,
-logographic, non-linguistic controls) with randomised language and script
-parameters over wide ranges (`classify/training.py`, "wide"). A separate
-"novel" test set varies things training never varies (formulaic texts,
-transcription errors, heavy damage, steep word-frequency curves, very short
-texts), to measure robustness rather than fit. A temperature is fitted on separate calibration languages. The
-classifier answers *undetermined* (with the candidates) when its top
-probability is below 0.8. These probabilities are calibrated on synthetic
-scripts only; nothing yet shows they transfer to real corpora.
+and their spread (when dividers exist), repeated pairs, how the sign
+distribution at word edges differs from the overall one, signs confined to
+one edge (word signs followed by endings), and an *alternation split* (the
+two-class division of the signs that maximises how often adjacent signs fall
+in different classes, as vowels and consonants alternate). Edge features are
+direction-free, since reading order may be unknown.
+
+The model is an average of five small networks (one hidden layer), each
+trained on a bootstrap resample of synthetic corpora of six kinds
+(alphabetic, consonant-only, syllabic, mixed logo-syllabic, logographic,
+non-linguistic controls) with randomised language and script parameters,
+degradation and writing conventions (`classify/training.py`, "robust2"). One
+temperature is fitted on separate calibration languages. The classifier
+answers *undetermined* (with the candidates) when its top probability is
+below 0.8, or when the corpus lies far from all calibration corpora in
+feature space. Stress sets with conditions never varied in training are
+fixed before each training run and evaluated once (BENCHMARKS.md). These
+probabilities are calibrated on synthetic scripts only; nothing yet shows
+they transfer to real corpora.
 
 ### Verdict rules
 
