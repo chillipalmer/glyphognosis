@@ -415,6 +415,10 @@ def run(solver_dir: Path, out_dir: Path) -> dict[str, Any]:
     vs_unknown = unknown_language_comparison(solver, main["best_key"], dev, val, params["lm_order"], seed=seed)
     adds_info = reading_adds_information(solver, main["best_key"], dev, val, params["lm_order"], seed=seed)
     reading_test = params.get("reading_test", "adds_information")
+    # Effect-size floor: a reading that the cross-fitted mixture barely uses (weight near 0)
+    # can pass the interval on a large corpus. Set after a real case (weight 0.01 to 0.03,
+    # about 90% of claims wrong); right and close readings in the sweeps sit at 0.23 or more.
+    min_w = params.get("min_reading_weight", 0.1)
 
     # Language test: does the candidate beat pseudo-languages with its own sound patterns but no real words?
     if screened is not None:  # complete when it passed; when it failed, more decoys cannot change that
@@ -453,12 +457,14 @@ def run(solver_dir: Path, out_dir: Path) -> dict[str, Any]:
                   "held-out text better than a model of the signs alone (95% interval of the advantage "
                   f"{vs_unknown['ci95'][0]:.3f} to {vs_unknown['ci95'][1]:.3f} nats per event): no evidence "
                   "that this is the right language")
-    elif reading_test == "adds_information" and adds_info.get("applicable") and adds_info["ci95"][0] <= 0:
+    elif reading_test == "adds_information" and adds_info.get("applicable") and (
+            adds_info["ci95"][0] <= 0 or float(np.mean(adds_info["weights"])) < min_w):
         verdict = "partial"
         reason = ("the reference language shares vocabulary with the cipher (it beats its decoys), but the "
-                  "reading adds no information to a model of the signs alone (95% interval of the held-out "
-                  f"gain {adds_info['ci95'][0]:.3f} to {adds_info['ci95'][1]:.3f} nats per event): the language "
-                  "may be related, but no sign value is supported")
+                  "reading adds little or no information to a model of the signs alone (95% interval of the "
+                  f"held-out gain {adds_info['ci95'][0]:.3f} to {adds_info['ci95'][1]:.3f} nats per event; "
+                  f"mixture weight of the reading {float(np.mean(adds_info['weights'])):.2f}, minimum {min_w}): "
+                  "the language may be related, but no sign value is supported")
         reading_withdrawn = True
     elif reading_test == "head_to_head" and vs_unknown.get("applicable") and vs_unknown["ci95"][1] < 0:
         verdict = "partial"
@@ -469,8 +475,9 @@ def run(solver_dir: Path, out_dir: Path) -> dict[str, Any]:
         reading_withdrawn = True
     elif main["n_converged"] < 2:
         verdict = "partial"
-        reason = ("held-out fit beats the null, but fewer than two restarts reached the best score, "
-                  "so the search cannot show the solution is stable; run more restarts")
+        reason = ("held-out fit beats the null, but fewer than two restarts reached the best score even with "
+                  "extra restarts, so the reading is not reproducible and no sign value is claimed")
+        reading_withdrawn = True  # one search result cannot support sign-level claims
     elif mean_stab < params.get("stability_threshold", 0.8):
         verdict = "partial"
         reason = "held-out fit beats the null, but equally good restarts disagree on many sign values"

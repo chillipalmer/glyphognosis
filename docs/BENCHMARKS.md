@@ -375,10 +375,29 @@ Large synthetic corpora, right language (4 restarts, adaptive budget up to 12):
 | alphabetic | 1000 | consistent | 1.00 | 17 | 0.027 to 0.053 | 0.030 to 0.054 |
 | alphabetic | 3000 | consistent | 1.00 | 17 | 0.015 to 0.029 | 0.020 to 0.032 |
 | syllabic | 1000 | consistent | 1.00 | 59 | 0.121 to 0.192 | 0.125 to 0.195 |
-| syllabic | 3000 | partial (one restart at the best score after 12) | 0.985 | 64 | 0.024 to 0.049 | 0.034 to 0.056 |
+| syllabic | 3000 | partial (one restart at the best score after 12) | 0.985 | 0 (withdrawn, see below) | 0.024 to 0.049 | 0.034 to 0.056 |
 
 On synthetic text the two intervals agree; the difference only shows on
 real text.
+
+**Two safeguards added after a real false acceptance.** With only the
+interval test, a real archaic syllabic corpus read against a much later stage
+of its language (spelling convention given) passed the reading gate on a
+negligible gain (mixture weight 0.01 to 0.03) and the margins then claimed
+30 to 36 signs, about 90% of them wrong (verdict partial: only one restart at
+the best score). Two rules now apply:
+
+- the reading's mean cross-fitted mixture weight must be at least 0.1. In the
+  synthetic sweeps, right and close readings sit at 0.23 or more, distant
+  ones mostly at 0.1 to 0.5, and the very distant and unrelated mostly below
+  0.15; the floor changes no claim in the sweeps above;
+- no sign is claimed unless at least two independent restarts reach the best
+  score (after the extra restarts). One search result cannot show that a
+  reading is reproducible. This withdraws the 64 (98% right) claims of the
+  large syllabic run above, which is the price of the rule.
+
+The floor of 0.1 was chosen after seeing the real failure, so it is not an
+independent test of that case; it is reported as such.
 
 ## Script type from signs alone (0.7.0)
 

@@ -153,7 +153,8 @@ def decipher_all(manifest: dict, out: Path) -> list[dict]:
                              for t in ref["phonemes"]]}
         cfg = RealExperimentConfig(name=d["label"], seed=d.get("seed", 0),
                                    consonant_equivalents=d.get("consonant_equivalents", {}),
-                                   **{k: d[k] for k in ("restarts", "iters", "null_runs", "decoy_runs") if k in d})
+                                   **{k: d[k] for k in ("restarts", "iters", "null_runs", "decoy_runs", "phonetic_pattern",
+                                                        "max_restarts") if k in d})
         rec = run_real_experiment(corpus, key, ref, cfg, out / "runs" / d["label"])
         m = rec["metrics"]
         inf = rec["solver"].get("orthography_inference") or {}
