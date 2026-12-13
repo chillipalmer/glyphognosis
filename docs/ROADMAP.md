@@ -102,6 +102,14 @@ Order of scripts follows the brief: simpler alphabetic and syllabic systems
 first, then the first major syllabic benchmark, then complex logosyllabic
 systems with spatial blocks.
 
+Status (0.7.x): a harness for local real corpora is in place
+(`corpus/importers.py`, `experiments/real.py`, `benchmarks/real_scripts.py`):
+transliterated or running text to neutral sign IDs with the readings kept as
+evaluator-only truth, the script-type test, and blind decipherment against a
+real reference text (written units, or phonemes with the spelling withheld).
+Data and results stay in the git-ignored `data/` folder; reports use neutral
+labels.
+
 ## M8. Undeciphered targets
 
 Only after M7 shows that the pipeline recovers known systems under blind
