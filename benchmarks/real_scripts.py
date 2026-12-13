@@ -23,7 +23,8 @@ Manifest (JSON):
       "decipher": [
         {"label": "B-vs-R1", "cipher": "B", "reference": "R1", "max_inscriptions": 600},
         {"label": "A-vs-R2", "cipher": "A", "reference": "R2",
-         "drop_readings": "[A-Z#].*", "consonant_equivalents": {"r": ["r", "l"]}}
+         "drop_readings": "[A-Z#].*", "consonant_equivalents": {"r": ["r", "l"]},
+         "convention": "syllabic_cv/drop"}   # optional: give the spelling instead of inferring it
       ]
     }
 
@@ -55,6 +56,7 @@ from glyphognosis.corpus.importers import (GREEK_VOWELS, from_plain_text, from_t
                                            words_as_units)
 from glyphognosis.corpus.schema import Corpus
 from glyphognosis.experiments.real import RealExperimentConfig, run_real_experiment
+from glyphognosis.spelling import to_units
 
 LABEL_OF = {"syllabic_cv": "syllabic"}
 
@@ -142,6 +144,13 @@ def decipher_all(manifest: dict, out: Path) -> list[dict]:
         if d.get("max_inscriptions"):
             corpus = take(corpus, d["max_inscriptions"], seed=2)
         ref = load_reference(manifest["references"][d["reference"]])
+        if d.get("convention") and "phonemes" in ref:
+            # Spelling convention given instead of inferred (e.g. "syllabic_cv/drop"): tests the
+            # search on its own, apart from convention choice.
+            kind, _, coda = d["convention"].partition("/")
+            vowels = set(ref["vowels"])
+            ref = {"units": [[to_units(w, kind, vowels.__contains__, coda=coda or "drop") for w in t]
+                             for t in ref["phonemes"]]}
         cfg = RealExperimentConfig(name=d["label"], seed=d.get("seed", 0),
                                    consonant_equivalents=d.get("consonant_equivalents", {}),
                                    **{k: d[k] for k in ("restarts", "iters", "null_runs", "decoy_runs") if k in d})
@@ -150,7 +159,7 @@ def decipher_all(manifest: dict, out: Path) -> list[dict]:
         inf = rec["solver"].get("orthography_inference") or {}
         rows.append({"label": d["label"], "verdict": rec["solver"]["verdict"],
                      "reason": rec["solver"]["verdict_reason"], "p_null": rec["p_null"], "p_decoy": rec["p_decoy"],
-                     "convention": inf.get("chosen_hypothesis"),
+                     "convention": inf.get("chosen_hypothesis") or (d.get("convention", "given") + " (given)"),
                      "accuracy": m["best_hypothesis"].get("type_accuracy"),
                      "token_accuracy": m["best_hypothesis"].get("token_accuracy"),
                      "baseline": m["frequency_rank_baseline"].get("type_accuracy"),
