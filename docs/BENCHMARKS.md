@@ -24,11 +24,16 @@ language and the right script type.
    decoy languages that share its sounds, three-sound patterns, word
    frequencies and word order, but whose words are all invented? Rejects
    unrelated languages.
-3. **Reading test:** does the reading predict held-out text at least as well
-   as a model of the signs alone? If it is clearly worse, the language may be
-   related but no sign value is claimed (verdict *partial*).
+3. **Reading test (since 0.8.0):** does the reading *add information* to a
+   model of the signs alone, fitted on the same corpus? The two are mixed,
+   with the weight chosen on one half of the held-out text and scored on the
+   other; if the mixture does not beat the signs model, the language may be
+   related but no sign value is claimed (verdict *partial*). Up to 0.7.0 the
+   reading had to beat that model head to head, which a right reading stops
+   doing on large real corpora (see "Reading test and search budget").
 4. **Search and margins:** at least two restarts must agree on the best
-   reading; each sign is claimed only if its value beats every alternative by
+   reading (since 0.8.0, up to three times the restarts are run before giving
+   up); each sign is claimed only if its value beats every alternative by
    3 nats on held-out text.
 
 ## Summary
@@ -41,6 +46,16 @@ language and the right script type.
 | Unrelated language | 6 | 0 positive | none |
 | Non-linguistic controls | 27 | 0 positive | none |
 | **All 141 sweep runs** | | no "consistent" verdict below 91% | 99.7% of claimed signs correct in the distance sweep |
+
+The rows above were produced with the 0.4.0 gates. With the 0.8.0 reading
+test the distance sweep and controls were re-run (section "Reading test and
+search budget"): unrelated languages 0 of 6 and controls 0 of 27 accepted, as
+before; same and close relatives 18 of 18 consistent; moderately distant
+relatives (d 0.5 and 0.75) now get sign claims, 116 of 122 right; the most
+distant (d 1.0) still none. Overall 409 of 417 claimed signs right (98.1%),
+against 99.7% before; "consistent" verdicts now occur down to 71% sign
+accuracy for distant relatives, so the per-sign claims, not the verdict, are
+what to read.
 
 Script-type detection (sections at the end, 0.7.0): from signs alone, 83% right
 on a stress set of conditions never seen in training, 94% when it answers,
@@ -309,6 +324,62 @@ The large damaged and polyvalent cases that 0.3.0 left inconclusive are now
 consistent. In the polyvalent case one claimed sign is wrong (a sign with two
 true values, which the model cannot represent).
 
+## Reading test and search budget (0.8.0)
+
+**Why it changed.** A control on real text showed the 0.4.0 reading test
+turning against a right answer. Half of a long real text was spelled in a CV
+syllabary and deciphered against the other half as reference. At about 1,300
+lines the reading was 92% right by sign type, 99.8% by token, and the reading
+test passed. At the full 9,256 lines the reading was as good (93% / 99.8%),
+but the test failed (reading worse than a model of the signs by 0.10 nats per
+event, 95% interval 0.098 to 0.114), so every sign value was withheld. A
+model of the signs fitted on the corpus itself learns that corpus's own
+vocabulary (names, recurring phrases), which a reference from other text
+cannot know; on real text this in-corpus advantage grows with size.
+Synthetic texts, drawn from one model, do not show it.
+
+**New test.** The reading must add information to the signs-only model: their
+mixture, with the weight cross-fitted on halves of the held-out units, must
+beat the signs-only model (95% bootstrap interval above zero). A scrambled
+key gets weight near zero and no gain; a right key gains even when it loses
+head to head.
+
+**Search budget.** When fewer than two restarts reach the best score, more
+independent restarts are run (up to three times the configured number)
+before the verdict. Agreement is still required. Null and decoy fits do not
+get extra restarts (which keeps those tests as they were).
+
+**Re-run sweeps** (same settings as the 0.4.0 sweeps above):
+
+| Reference language | Runs | Verdicts (consistent / partial / inconclusive) | Signs claimed | Claimed and right |
+|---|---|---|---|---|
+| same (d 0) | 6 | 6 / 0 / 0 | 99 | 99 |
+| close (d 0.15) | 6 | 6 / 0 / 0 | 98 | 98 |
+| close (d 0.3) | 6 | 6 / 0 / 0 | 98 | 96 |
+| distant (d 0.5) | 6 | 5 / 1 / 0 | 72 | 69 |
+| distant (d 0.75) | 6 | 4 / 2 / 0 | 50 | 47 |
+| very distant (d 1.0) | 6 | 0 / 4 / 2 | 0 | 0 |
+| unrelated | 6 | 0 / 0 / 6 | 0 | 0 |
+| non-linguistic controls | 27 | 0 / 0 / 27 | 0 | 0 |
+
+0.4.0 on the same grid: d 0 to 0.3, 16 consistent and 2 partial; d 0.5 to
+1.0, 1 consistent and 25 signs claimed, all right; unrelated and controls
+nothing. So the new gate is more permissive with distant relatives: 6 of 122
+claims there are wrong (all with held-out margins of at least 3 nats), and
+the lowest whole-reading accuracy under a "consistent" verdict is 71%.
+
+Large synthetic corpora, right language (4 restarts, adaptive budget up to 12):
+
+| Script | Inscriptions | Verdict | Sign accuracy | Signs claimed | Old head-to-head interval | New gain interval |
+|---|---|---|---|---|---|---|
+| alphabetic | 1000 | consistent | 1.00 | 17 | 0.027 to 0.053 | 0.030 to 0.054 |
+| alphabetic | 3000 | consistent | 1.00 | 17 | 0.015 to 0.029 | 0.020 to 0.032 |
+| syllabic | 1000 | consistent | 1.00 | 59 | 0.121 to 0.192 | 0.125 to 0.195 |
+| syllabic | 3000 | partial (one restart at the best score after 12) | 0.985 | 64 | 0.024 to 0.049 | 0.034 to 0.056 |
+
+On synthetic text the two intervals agree; the difference only shows on
+real text.
+
 ## Script type from signs alone (0.7.0)
 
 `python benchmarks/train_script_classifier.py OUT --train 12000 --test 1000 --compare OLD_MODEL.json --install`
@@ -479,6 +550,9 @@ right), not the convention choice.
 
 ## Changes and why
 
+- **0.8.0: reading test asks whether the reading adds information.** The
+  head-to-head test withheld a 99.8%-correct reading on a large real corpus.
+  More restarts are run when fewer than two agree.
 - **0.7.0: hardened script-type classifier.** A first attempt failed a stress
   set fixed in advance (55% right, overconfident); training on those
   conditions, direction-free features and an averaged ensemble brought a

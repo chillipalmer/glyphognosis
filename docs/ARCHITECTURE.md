@@ -210,7 +210,7 @@ they transfer to real corpora.
 | Verdict | Condition |
 |---|---|
 | inconclusive | held-out fit does not beat the surrogate null at alpha (or too few null runs to reach alpha), **or** the reference language does not fit held-out text better than its decoy languages at alpha |
-| partial | beats the null, but fewer than two restarts reached the best score, or equally good restarts disagree |
+| partial | beats the null and the decoys, but the reading adds no information to a model of the signs alone (cross-fitted mixture; all sign values withheld), or fewer than two restarts reached the best score after the adaptive extra restarts, or equally good restarts disagree |
 | consistent | beats the null and equally good restarts agree |
 
 Any verdict other than inconclusive also lists underdetermined signs: those
