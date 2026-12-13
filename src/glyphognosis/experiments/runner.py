@@ -52,6 +52,8 @@ class ExperimentConfig:
     alpha: float = 0.05
     decoy_runs: int = 19
     language_test: str = "decoys"  # "decoys" | "unknown_model" | "none"
+    reading_test: str = "adds_information"  # "adds_information" | "head_to_head" (0.4-0.7) | "none"
+    max_restarts: int | None = None  # adaptive search budget; default 3 x restarts
     null_kind: str = "chain1_edges"  # surrogate used for the null; see stats.baselines
     stability_threshold: float = 0.8
     equivalence_tolerance: float = 0.01
@@ -140,7 +142,8 @@ def run_experiment(cfg: ExperimentConfig, run_dir: str | Path) -> dict[str, Any]
         "orthography": "infer" if cfg.infer_orthography else scfg.orthography,
         "stability_threshold": cfg.stability_threshold, "convergence_tolerance": cfg.convergence_tolerance,
         "margin_threshold": cfg.margin_threshold, "alpha": cfg.alpha, "null_kind": cfg.null_kind,
-        "decoy_runs": cfg.decoy_runs, "language_test": cfg.language_test,
+        "decoy_runs": cfg.decoy_runs, "language_test": cfg.language_test, "reading_test": cfg.reading_test,
+        "max_restarts": cfg.max_restarts or 3 * cfg.restarts,
         "margin_split": cfg.margin_split, "equivalence_tolerance": cfg.equivalence_tolerance,
     }
     (solver_dir / "params.json").write_text(json.dumps(params, indent=1))

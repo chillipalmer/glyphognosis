@@ -210,7 +210,7 @@ class SubstitutionSolver:
 
     def solve(self, dev: CipherText, restarts: int = 8, iters: int = 50000, t_start: float = 30.0,
               t_end: float = 0.1, unit_freq: dict[str, int] | None = None,
-              locked: dict[str, str] | None = None) -> list[tuple[np.ndarray, float]]:
+              locked: dict[str, str] | None = None, first_restart: int = 0) -> list[tuple[np.ndarray, float]]:
         """Return all restart results sorted by dev score (best first).
 
         Temperatures are in nats per 1000 cipher events, so the schedule behaves
@@ -221,7 +221,7 @@ class SubstitutionSolver:
         scale = max(nt.events, 1.0) / 1000.0
         lock_idx = {self.sign_index[s] for s in (locked or {}) if s in self.sign_index}
         results = []
-        for r in range(restarts):
+        for r in range(first_restart, first_restart + restarts):
             rng = random.Random(f"{self.seed}-restart-{r}")
             if r % 2 == 0 and unit_freq:
                 init = self.frequency_key(dev, unit_freq)

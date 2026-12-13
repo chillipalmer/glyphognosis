@@ -138,3 +138,23 @@ def test_none_of_these_spellings_for_non_language(tmp_path):
     assert rec["solver"]["verdict"] == "inconclusive"
     assert rec["metrics"]["orthography_inference"]["correct"]
     assert rec["metrics"]["margin_vs_accuracy"]["determined_signs"] == 0
+
+
+def test_reading_test_credits_right_key_and_not_random_key():
+    from glyphognosis.experiments.solver_phase import reading_adds_information
+    from glyphognosis.synth.language import LanguageConfig, SyntheticLanguage
+    lang = SyntheticLanguage(LanguageConfig(seed=3))
+    words = lambda stream, n: [list(w.phonemes) for t in lang.sample_corpus(n, stream) for w in t]
+    lm = NgramLM(words("ref", 1500), order=3)
+    sub = {u: f"S{i:02d}" for i, u in enumerate(lm.units) if not u.startswith("<")}
+    enc = lambda ws: CipherText(units=[[sub[u] for u in w] for w in ws])
+    dev, val = enc(words("dev", 300)), enc(words("val", 300))
+    solver = SubstitutionSolver(lm, sorted(set(s for u in dev.units + val.units for s in u)))
+    solver.fit_counts = solver.table_for(dev).sign_counts
+    right = solver.key_array({s: u for u, s in sub.items() if s in solver.sign_index})
+    r = reading_adds_information(solver, right, dev, val, order=3)
+    assert r["ci95"][0] > 0
+    wrong = right.copy()
+    np.random.default_rng(0).shuffle(wrong[: solver.S])
+    w = reading_adds_information(solver, wrong, dev, val, order=3)
+    assert w["ci95"][0] <= 0 < r["gain_per_event"]

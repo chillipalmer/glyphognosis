@@ -44,6 +44,8 @@ class RealExperimentConfig:
     convergence_tolerance: float = 0.005
     equivalence_tolerance: float = 0.01
     split: tuple[float, float, float] = (0.6, 0.2, 0.2)
+    reading_test: str = "adds_information"
+    max_restarts: int | None = None
     # Readings counted as sound signs; others (word signs, numerals) are excluded from accuracy.
     phonetic_pattern: str = r"[a-z0-9']+"
     # Evaluator only: acceptable reference values per consonant of a true reading, for spellings
@@ -96,6 +98,7 @@ def run_real_experiment(corpus: Corpus, key: dict[str, str], reference: dict[str
         "convergence_tolerance": cfg.convergence_tolerance, "margin_threshold": cfg.margin_threshold,
         "alpha": cfg.alpha, "null_kind": "chain1_edges", "decoy_runs": cfg.decoy_runs, "language_test": "decoys",
         "margin_split": "val", "equivalence_tolerance": cfg.equivalence_tolerance,
+        "reading_test": cfg.reading_test, "max_restarts": cfg.max_restarts or 3 * cfg.restarts,
     }
     (solver_dir / "params.json").write_text(json.dumps(params, indent=1))
     write_truth(eval_dir / "truth.json", truth_values, truth_kind, extra={"key": bkey})
@@ -120,7 +123,8 @@ def run_real_experiment(corpus: Corpus, key: dict[str, str], reference: dict[str
                  "phonetic_sign_types": sum(1 for k in truth_kind.values() if k == "phonetic"),
                  "dividers": dividers, "reference": "phonemes, convention withheld" if infer else "written units"},
         "solver": {k: out[k] for k in ("verdict", "verdict_reason", "orthography_inference", "restarts_converged",
-                                       "mean_sign_stability") if k in out},
+                                       "mean_sign_stability", "reading_adds_information", "vs_unknown_language")
+                   if k in out},
         "p_null": out["null"].get("p_value"), "p_decoy": out["decoys"].get("p_value"),
         "metrics": metrics,
         "elapsed_seconds": time.time() - t0,

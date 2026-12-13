@@ -32,8 +32,19 @@ def fit_and_score(dev: CipherText, val: CipherText, lm: NgramLM, unit_freq: dict
     results = solver.solve(dev, restarts=params["restarts"], iters=params["iters"],
                            t_start=params["t_start"], t_end=params["t_end"], unit_freq=unit_freq)
     nt_dev, nt_val = solver.table_for(dev), solver.table_for(val)
+    tol = params.get("convergence_tolerance", 0.005)
+    conv = converged(results, nt_dev.events, tol)
+    # Adaptive search: if fewer than two independent restarts reach the best score, run
+    # more (new seeds, same schedule) up to max_restarts. Agreement is still required;
+    # this only spends more search before concluding that the search is unreliable.
+    max_r = params.get("max_restarts", 3 * params["restarts"])
+    while len(conv) < 2 and len(results) < max_r:
+        more = solver.solve(dev, restarts=min(params["restarts"], max_r - len(results)), iters=params["iters"],
+                            t_start=params["t_start"], t_end=params["t_end"], unit_freq=unit_freq,
+                            first_restart=len(results))
+        results = sorted(results + more, key=lambda kv: -kv[1])
+        conv = converged(results, nt_dev.events, tol)
     best_key, best_dev = results[0]
-    conv = converged(results, nt_dev.events, params.get("convergence_tolerance", 0.005))
     freq_key = solver.frequency_key(dev, unit_freq)
     rand_key = solver.random_key(random.Random(f"{seed}-random-baseline"))
     per = lambda sc, nt: sc / nt.events if nt.events else float("nan")
@@ -126,7 +137,7 @@ def decoy_test(dev: CipherText, val: CipherText, ref: list[list[list[str]]], lm:
         dref = _reference_units(decoy_reference(ref, seed * 7919 + j), params["use_dividers"])
         dlm = NgramLM(dref, order=params["lm_order"], vocab=lm.units)
         dfreq = Counter(u for t in dref for u in t)
-        nparams = dict(params, restarts=max(2, params["restarts"] // 2))
+        nparams = dict(params, restarts=max(2, params["restarts"] // 2), max_restarts=0)  # no adaptive search for comparison fits
         r = fit_and_score(dev, val, dlm, dfreq, nparams, seed + 2000 + j)
         vals.append(r["scores"]["val_ll_per_event"])
         k += vals[-1] >= observed
@@ -149,7 +160,7 @@ def null_test(dev: CipherText, val: CipherText, lm: NgramLM, unit_freq: dict[str
         rng = random.Random(f"{seed}-null-{j}")
         sd = CipherText(units=surrogate(dev.units, null_kind, rng))
         sv = CipherText(units=surrogate(val.units, null_kind, rng))
-        nparams = dict(params, restarts=max(2, params["restarts"] // 2))
+        nparams = dict(params, restarts=max(2, params["restarts"] // 2), max_restarts=0)  # no adaptive search for comparison fits
         r = fit_and_score(sd, sv, lm, unit_freq, nparams, seed + 1000 + j)
         vals.append(r["scores"]["val_ll_per_event"])
         k += vals[-1] >= observed
@@ -197,6 +208,65 @@ def unknown_language_comparison(solver: SubstitutionSolver, key: np.ndarray, dev
             "ci95": [float(lo), float(hi)], "units": len(d),
             "definition": "held-out log-lik per event under (key + reference language) minus under an "
                           "n-gram model of the signs fitted on dev; > 0 favours the reference language"}
+
+
+def reading_adds_information(solver: SubstitutionSolver, key: np.ndarray, dev: CipherText, val: CipherText,
+                             order: int, n_boot: int = 1000, seed: int = 0) -> dict[str, Any]:
+    """Does the reading add information to what the cipher already says about itself?
+
+    Two models of each held-out unit (word, or inscription without dividers):
+    the reading (key + reference language) and an n-gram model of the signs
+    fitted on dev. Their mixture, P = w P_reading + (1 - w) P_signs, is scored
+    against the signs model alone. The weight is cross-fitted: chosen on one
+    half of the held-out units and scored on the other, then swapped, so the
+    gain is honest. A reading that carries no information gets w near 0 and no
+    gain; a right reading adds information even when the signs model, fitted
+    on the same corpus, predicts its own text better (which happens on large
+    real corpora, whose vocabulary is specific to them). This replaced the
+    head-to-head comparison as the reading gate in 0.8.0: that comparison
+    turned against a 99.8%-correct reading as the corpus grew.
+    """
+    sign_lm = NgramLM([[x for x in u if x is not None] for u in dev.units], order=order, vocab=solver.signs)
+    ident = SubstitutionSolver(sign_lm, solver.signs, channel=False)
+    ident_key = ident.key_array({x: x for x in solver.signs})
+    a, b, ev = [], [], []
+    for u in val.units:
+        ct = CipherText(units=[u])
+        nt_l, nt_u = solver.table_for(ct), ident.table_for(ct)
+        if not nt_l.events:
+            continue
+        a.append(solver.score(key, nt_l, held_out=True))
+        b.append(ident.score(ident_key, nt_u))
+        ev.append(nt_l.events)
+    if len(a) < 10:
+        return {"applicable": False}
+    a, b, ev = np.array(a), np.array(b), np.array(ev)
+    grid = np.linspace(0.0, 1.0, 101)
+
+    def gains(w: float, idx: np.ndarray) -> np.ndarray:
+        if w <= 0:
+            return np.zeros(len(idx))
+        m = np.logaddexp(np.log(w) + a[idx], np.log1p(-w) + b[idx] if w < 1 else -np.inf)
+        return m - b[idx]
+
+    rng = np.random.default_rng(seed)
+    perm = rng.permutation(len(a))
+    halves = [perm[: len(a) // 2], perm[len(a) // 2:]]
+    g = np.zeros(len(a))
+    ws = []
+    for fit, test in ((halves[0], halves[1]), (halves[1], halves[0])):
+        w = float(grid[np.argmax([gains(x, fit).sum() for x in grid])])
+        ws.append(w)
+        g[test] = gains(w, test)
+    boots = []
+    for _ in range(n_boot):
+        i = rng.integers(0, len(g), len(g))
+        boots.append(g[i].sum() / ev[i].sum())
+    lo, hi = np.quantile(boots, [0.025, 0.975])
+    return {"applicable": True, "gain_per_event": float(g.sum() / ev.sum()), "ci95": [float(lo), float(hi)],
+            "weights": ws, "units": len(g),
+            "definition": "held-out log-lik per event of the mixture (reading, signs-only model) minus the "
+                          "signs-only model; mixture weight cross-fitted on halves of the held-out units"}
 
 
 def per_unit_scores(solver: SubstitutionSolver, key: np.ndarray, val: CipherText) -> np.ndarray:
@@ -343,6 +413,8 @@ def run(solver_dir: Path, out_dir: Path) -> dict[str, Any]:
         null_vals = null_test(dev, val, lm, unit_freq, params, seed, obs)["values"]
 
     vs_unknown = unknown_language_comparison(solver, main["best_key"], dev, val, params["lm_order"], seed=seed)
+    adds_info = reading_adds_information(solver, main["best_key"], dev, val, params["lm_order"], seed=seed)
+    reading_test = params.get("reading_test", "adds_information")
 
     # Language test: does the candidate beat pseudo-languages with its own sound patterns but no real words?
     if screened is not None:  # complete when it passed; when it failed, more decoys cannot change that
@@ -381,7 +453,14 @@ def run(solver_dir: Path, out_dir: Path) -> dict[str, Any]:
                   "held-out text better than a model of the signs alone (95% interval of the advantage "
                   f"{vs_unknown['ci95'][0]:.3f} to {vs_unknown['ci95'][1]:.3f} nats per event): no evidence "
                   "that this is the right language")
-    elif vs_unknown.get("applicable") and vs_unknown["ci95"][1] < 0:
+    elif reading_test == "adds_information" and adds_info.get("applicable") and adds_info["ci95"][0] <= 0:
+        verdict = "partial"
+        reason = ("the reference language shares vocabulary with the cipher (it beats its decoys), but the "
+                  "reading adds no information to a model of the signs alone (95% interval of the held-out "
+                  f"gain {adds_info['ci95'][0]:.3f} to {adds_info['ci95'][1]:.3f} nats per event): the language "
+                  "may be related, but no sign value is supported")
+        reading_withdrawn = True
+    elif reading_test == "head_to_head" and vs_unknown.get("applicable") and vs_unknown["ci95"][1] < 0:
         verdict = "partial"
         reason = ("the reference language shares vocabulary with the cipher (it beats its decoys), but the "
                   "reading predicts held-out text worse than a model of the signs alone (95% interval "
@@ -426,6 +505,8 @@ def run(solver_dir: Path, out_dir: Path) -> dict[str, Any]:
         "null": {"kind": f"{null_kind} surrogate of dev and val cipher, same solver",
                  "val_ll_per_event": null_vals, "p_value": p_null},
         "vs_unknown_language": vs_unknown,
+        "reading_adds_information": adds_info,
+        "reading_test": reading_test,
         "orthography_inference": ortho_inference,
         "decoys": {"val_ll_per_event": decoy_vals, "p_value": p_decoy, "language_test": language_test,
                    "kind": "pseudo-languages: candidate's units, pair-level sound patterns, word frequencies and "
