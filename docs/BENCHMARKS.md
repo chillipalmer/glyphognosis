@@ -399,6 +399,22 @@ the best score). Two rules now apply:
 The floor of 0.1 was chosen after seeing the real failure, so it is not an
 independent test of that case; it is reported as such.
 
+**Real corpora after both changes** (local data, neutral labels; all signs
+counted, "claimed" = held-out margin of at least 3 nats):
+
+| Run | Verdict | Sign accuracy (type / token) | Signs claimed | Claimed and right | Mixture weight | Restarts at best |
+|---|---|---|---|---|---|---|
+| syllabary control, full size | consistent | 0.933 / 0.998 | 83 | 83 | 0.24 | 2 |
+| syllabary control, small size | consistent | 0.955 / 0.999 | 82 | 82 | 0.54 | 3 |
+| alphabetic text vs same language | consistent | 0.955 / 1.000 | 21 | 21 | 0.59 | 6 |
+| archaic syllabary vs late language stage (codas dropped) | partial | 0.031 / 0.124 | 0 | 0 | 0.03 | 1 |
+| same (echo vowels) | partial | 0.031 / 0.154 | 0 | 0 | 0.02 | 1 |
+
+0.7.0 claimed nothing on the first three; the head-to-head-only 0.8.0 gate
+claimed 30 to 36 signs on the last two, about 90% wrong. The full-size
+control passes with two restarts at the best score and weight 0.24, close to
+both thresholds.
+
 ## Script type from signs alone (0.7.0)
 
 `python benchmarks/train_script_classifier.py OUT --train 12000 --test 1000 --compare OLD_MODEL.json --install`
