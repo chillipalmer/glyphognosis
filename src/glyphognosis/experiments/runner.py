@@ -60,6 +60,7 @@ class ExperimentConfig:
     equivalence_tolerance: float = 0.01
     split: tuple[float, float, float] = (0.6, 0.2, 0.2)
     infer_orthography: bool = False  # blind level 2: the solver must choose the spelling convention itself
+    spelling_search: bool = True  # with infer_orthography: also search the general spelling family (0.10)
     reference: dict[str, Any] = field(default_factory=dict)  # {} same language; {"divergence": d}; {"unrelated": True}
     control: str | None = None  # e.g. "iid_powerlaw": replace the cipher by a non-linguistic control
     evaluate_test: bool = False  # touch the held-out test set only for a final, pre-registered run
@@ -147,6 +148,7 @@ def run_experiment(cfg: ExperimentConfig, run_dir: str | Path) -> dict[str, Any]
         "decoy_runs": cfg.decoy_runs, "language_test": cfg.language_test, "reading_test": cfg.reading_test,
         "max_restarts": cfg.max_restarts or 3 * cfg.restarts,
         "margin_split": cfg.margin_split, "equivalence_tolerance": cfg.equivalence_tolerance,
+        "spelling_search": cfg.spelling_search,
     }
     (solver_dir / "params.json").write_text(json.dumps(params, indent=1))
 
@@ -222,7 +224,7 @@ def run_experiment(cfg: ExperimentConfig, run_dir: str | Path) -> dict[str, Any]
                  "n_dev": len(split.dev), "n_val": len(split.val), "n_test": len(split.test),
                  "split_method": split.method, "n_signs": len(truth_values),
                  "n_phonetic_signs": sum(1 for k in truth_kind.values() if k == "phonetic")},
-        "solver": {k: out[k] for k in ("scores", "null", "decoys", "vs_unknown_language", "orthography_inference", "mean_sign_stability", "restarts_converged", "underdetermined_signs", "margin_threshold", "verdict", "verdict_reason", "lm")},
+        "solver": {k: out.get(k) for k in ("scores", "null", "decoys", "vs_unknown_language", "orthography_inference", "spelling_name", "spelling_search", "mean_sign_stability", "restarts_converged", "underdetermined_signs", "margin_threshold", "verdict", "verdict_reason", "lm")},
         "metrics": metrics,
         "elapsed_seconds": round(time.time() - t0, 2),
     }

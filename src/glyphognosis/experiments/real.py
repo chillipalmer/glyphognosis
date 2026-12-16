@@ -23,6 +23,7 @@ from typing import Any
 from ..corpus.io import save_corpus
 from ..corpus.schema import Corpus
 from ..corpus.transform import blind, grouped_split, subset
+from ..spelling import Spelling
 from . import solver_phase
 from .evaluator import Evaluator, write_truth
 
@@ -51,6 +52,7 @@ class RealExperimentConfig:
     # Evaluator only: acceptable reference values per consonant of a true reading, for spellings
     # that merge sounds (e.g. one sign series for several stops). {"r": ["r", "l"], ...}
     consonant_equivalents: dict[str, list[str]] = field(default_factory=dict)
+    spelling_search: bool = True  # search the general spelling family (0.10); only with phonemic references
 
 
 def _acceptable(value: str, eq: dict[str, list[str]]) -> list[str]:
@@ -99,6 +101,7 @@ def run_real_experiment(corpus: Corpus, key: dict[str, str], reference: dict[str
         "alpha": cfg.alpha, "null_kind": "chain1_edges", "decoy_runs": cfg.decoy_runs, "language_test": "decoys",
         "margin_split": "val", "equivalence_tolerance": cfg.equivalence_tolerance,
         "reading_test": cfg.reading_test, "max_restarts": cfg.max_restarts or 3 * cfg.restarts,
+        "spelling_search": cfg.spelling_search,
     }
     (solver_dir / "params.json").write_text(json.dumps(params, indent=1))
     write_truth(eval_dir / "truth.json", truth_values, truth_kind, extra={"key": bkey})
@@ -117,12 +120,33 @@ def run_real_experiment(corpus: Corpus, key: dict[str, str], reference: dict[str
             {s: [u] for s, u in out["baseline_keys"]["frequency_rank"].items()}, counts),
         "claimed_signs": ev.sign_accuracy(claimed, counts) if claimed else {"n_signs_evaluated": 0},
     }
+    if infer and out.get("spelling"):
+        # Fair across inferred mergers: a value stands for every reference sound merged into it.
+        sp = Spelling.from_dict(out["spelling"])
+        vowels = list(reference["vowels"])
+        cons = sorted({p for t in reference["phonemes"] for w in t for p in w} - set(vowels))
+        right = {}
+        for s_, vals in best.items():
+            if ev.sign_kind.get(s_) != "phonetic":
+                continue
+            pv = set().union(*(sp.readings(v, cons, vowels) for v in vals))
+            right[s_] = bool(pv) and pv <= set(ev.sign_values[s_])
+        tot = sum(counts[s_] for s_ in right)
+        metrics["readings_expanded"] = {
+            "spelling": sp.name(), "n_signs_evaluated": len(right),
+            "type_accuracy": sum(right.values()) / len(right) if right else float("nan"),
+            "token_accuracy": sum(counts[s_] for s_ in right if right[s_]) / tot if tot else float("nan"),
+            "claimed_right": sum(right[s_] for s_ in claimed if s_ in right),
+            "definition": "a sign is right if every reference sound its value stands for (through the inferred "
+                          "sound changes) is an acceptable reading of the sign"}
+
     record = {
         "config": {**asdict(cfg), "split": list(cfg.split)},
         "data": {"inscriptions": len(corpus.inscriptions), "sign_types": len(key),
                  "phonetic_sign_types": sum(1 for k in truth_kind.values() if k == "phonetic"),
                  "dividers": dividers, "reference": "phonemes, convention withheld" if infer else "written units"},
-        "solver": {k: out[k] for k in ("verdict", "verdict_reason", "orthography_inference", "restarts_converged",
+        "solver": {k: out[k] for k in ("verdict", "verdict_reason", "orthography_inference", "spelling_name",
+                                       "spelling_search", "restarts_converged",
                                        "mean_sign_stability", "reading_adds_information", "vs_unknown_language")
                    if k in out},
         "p_null": out["null"].get("p_value"), "p_decoy": out["decoys"].get("p_value"),
