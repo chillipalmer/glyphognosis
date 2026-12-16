@@ -14,6 +14,7 @@ from typing import Any
 
 from ..corpus.schema import Corpus, Inscription, Segment, SignToken, TokenStatus
 from .language import LanguageConfig, SyntheticLanguage, Word
+from ..spelling import Spelling
 from .orthography import to_units
 
 
@@ -22,6 +23,9 @@ class ScriptConfig:
     seed: int = 0
     orthography: str = "alphabetic"  # alphabetic | abjad | syllabic_cv | logographic
     coda: str = "drop"  # syllabic only
+    # General spelling (glyphognosis.spelling.Spelling.to_dict()); when set it overrides
+    # orthography/coda, and its sound_map changes the written stage of the language.
+    spelling: dict[str, Any] | None = None
     word_dividers: bool = True
     p_homophone: float = 0.0  # share of units that get extra, interchangeable signs
     max_homophones: int = 2  # extra signs per homophonous unit
@@ -68,10 +72,23 @@ def units_of(lang: SyntheticLanguage, w: Word, scfg: ScriptConfig) -> list[str]:
         # One sign per word stem plus one per ending (morpheme writing). Values are
         # meanings, not sounds, so they are labelled by lemma and ending ids.
         return [f"LEMMA:{w.lemma_id}"] + ([f"END:{w.suffix_id}"] if w.suffix_id is not None else [])
+    if scfg.spelling is not None:
+        return Spelling.from_dict(scfg.spelling).spell(w.phonemes, lang.is_vowel)
     return to_units(w.phonemes, scfg.orthography, lang.is_vowel, coda=scfg.coda)
 
 
+def true_spelling(scfg: "ScriptConfig") -> Spelling | None:
+    """The spelling that wrote the corpus, as a point of the general family (None for word signs)."""
+    if scfg.spelling is not None:
+        return Spelling.from_dict(scfg.spelling)
+    if scfg.orthography == "logographic":
+        return None
+    return Spelling.preset(f"{scfg.orthography}/{scfg.coda}" if scfg.orthography == "syllabic_cv" else scfg.orthography)
+
+
 def generate(lcfg: LanguageConfig, scfg: ScriptConfig, n_inscriptions: int, stream: str = "corpus") -> SyntheticBundle:
+    if scfg.spelling is not None:
+        scfg.orthography = scfg.spelling["kind"]
     lang = SyntheticLanguage(lcfg)
     rng = random.Random(f"script-{scfg.seed}-{lcfg.seed}")
     texts = lang.sample_corpus(n_inscriptions, stream)

@@ -27,7 +27,8 @@ from .. import __version__
 from ..corpus.io import corpus_hash, load_corpus, save_corpus
 from ..corpus.transform import blind, grouped_split, subset
 from ..synth.language import LanguageConfig, SyntheticLanguage, derive_language
-from ..synth.script import ScriptConfig, control_corpus, generate, reference_text
+from ..spelling import Spelling
+from ..synth.script import ScriptConfig, control_corpus, generate, true_spelling
 from . import solver_phase
 from .evaluator import Evaluator, write_truth
 
@@ -123,8 +124,9 @@ def run_experiment(cfg: ExperimentConfig, run_dir: str | Path) -> dict[str, Any]
     from ..spelling import ORTHOGRAPHIES
     if scfg.orthography not in ORTHOGRAPHIES and not cfg.infer_orthography:
         raise ValueError(f"orthography {scfg.orthography!r} needs infer_orthography (no unit spelling exists)")
-    ref = (reference_text(ref_lang, cfg.n_reference_texts, scfg.orthography, coda=scfg.coda)
-           if scfg.orthography in ORTHOGRAPHIES else None)
+    tsp = true_spelling(scfg)
+    ref = ([[tsp.spell(w.phonemes, ref_lang.is_vowel) for w in t]
+            for t in ref_lang.sample_corpus(cfg.n_reference_texts, "reference")] if tsp is not None else None)
     if cfg.infer_orthography:
         # Phonemic text plus the candidate language's vowel inventory: linguistic knowledge of
         # the candidate, not of the script. The written-unit file is withheld.
@@ -151,7 +153,7 @@ def run_experiment(cfg: ExperimentConfig, run_dir: str | Path) -> dict[str, Any]
     # --- evaluator side ------------------------------------------------------
     write_truth(eval_dir / "truth.json", truth_values, truth_kind,
                 extra={"key": key, "language": bundle.truth.language, "correspondence": correspondence,
-                       "reference": cfg.reference})
+                       "reference": cfg.reference, "spelling": tsp.to_dict() if tsp is not None else None})
     save_corpus(test, eval_dir / "test.json")
     (eval_dir / "split.json").write_text(json.dumps(split.to_dict(), indent=1))
 
@@ -197,13 +199,15 @@ def run_experiment(cfg: ExperimentConfig, run_dir: str | Path) -> dict[str, Any]
         "underdetermined_signs": len(und), "underdetermined_accuracy": float(np.mean(und)) if und else None,
     }
     true_h = "control" if cfg.control else _true_hypothesis(scfg)
+    metrics["readings"] = _reading_metrics(out, ev, bundle.language, ref_lang, tsp, cfg, all_counts)
     metrics["search_vs_model"] = _search_vs_model(solver_dir, ev, best, eval_dir, out, true_h)
     if out.get("orthography_inference"):
         inf = out["orthography_inference"]
         metrics["orthography_inference"] = {"true": true_h, "chosen": inf["chosen_hypothesis"],
                                             "determined": inf["determined"],
                                             "none_of_these": inf.get("none_of_these"),
-                                            "correct": inf["chosen_hypothesis"] == (
+                                            "correct": None if (scfg.spelling is not None and "[" in true_h)
+                                            else inf["chosen_hypothesis"] == (
                                                 true_h if true_h in inf["totals"] else "none")}
     if cfg.evaluate_test:
         metrics["test_note"] = "test-set evaluation not yet implemented for this experiment type"
@@ -229,7 +233,68 @@ def run_experiment(cfg: ExperimentConfig, run_dir: str | Path) -> dict[str, Any]
 
 
 def _true_hypothesis(scfg: Any) -> str:
+    if scfg.spelling is not None:
+        return Spelling.from_dict(scfg.spelling).name()
     return f"{scfg.orthography}/{scfg.coda}" if scfg.orthography == "syllabic_cv" else scfg.orthography
+
+
+def solver_spelling(out: dict[str, Any], given: Spelling | None) -> Spelling | None:
+    """The spelling the solver ended with: its own report (0.10 and later), else the named
+    convention it chose, else the one it was given."""
+    if out.get("spelling"):
+        return Spelling.from_dict(out["spelling"])
+    inf = out.get("orthography_inference")
+    if inf:
+        name = inf.get("chosen_hypothesis")
+        if not name or name == "none":
+            name = inf.get("totals_best_kind") and max(inf["totals"], key=inf["totals"].get)
+        return Spelling.preset(name) if name else None
+    return given
+
+
+def reading_sets_accuracy(pred: dict[str, list[str]], ev: Evaluator, true_sp: Spelling | None,
+                          sol_sp: Spelling | None, true_inv: tuple[list[str], list[str]],
+                          ref_inv: tuple[list[str], list[str]], counts: Counter,
+                          signs: set[str] | None = None) -> dict[str, Any]:
+    """Sign accuracy that is fair across spellings that merge or lose sounds.
+
+    Each value is expanded to the reference-stage syllables or letters it can stand for
+    (``Spelling.readings``). A sign is right if the solver's set is non-empty and inside
+    the true set: under-merging is not penalised, over-merging is (merging everything
+    cannot make every sign right).
+    """
+    rows = {}
+    for s, vals in pred.items():
+        if ev.sign_kind.get(s) != "phonetic" or (signs is not None and s not in signs):
+            continue
+        tv = set()
+        for v in ev.sign_values[s]:
+            tv |= true_sp.readings(ev.corresponding(v), *ref_inv) if true_sp else {v}
+            if true_sp and ev.correspondence is None:
+                tv |= true_sp.readings(v, *true_inv)
+        pv = set()
+        for v in vals:
+            pv |= sol_sp.readings(v, *ref_inv) if sol_sp else {v}
+        rows[s] = bool(pv) and pv <= tv
+    tot = sum(counts.get(s, 0) for s in rows)
+    return {"n_signs_evaluated": len(rows),
+            "type_accuracy": float(np.mean(list(rows.values()))) if rows else float("nan"),
+            "token_accuracy": (sum(counts.get(s, 0) for s in rows if rows[s]) / tot) if tot else float("nan")}
+
+
+def _reading_metrics(out, ev, lang, ref_lang, tsp, cfg, counts) -> dict[str, Any]:
+    if cfg.control or tsp is None:
+        return {"applicable": False}
+    sol = solver_spelling(out, tsp)
+    best = out["hypotheses"][0]["sign_values"]
+    under = set(out["underdetermined_signs"])
+    inv = (list(lang.consonants), list(lang.vowels))
+    rinv = (list(ref_lang.consonants), list(ref_lang.vowels))
+    claimed = {s for s in best if s not in under}
+    return {"applicable": True, "true_spelling": tsp.name(), "solver_spelling": sol.name() if sol else None,
+            "all_signs": reading_sets_accuracy(best, ev, tsp, sol, inv, rinv, counts),
+            "claimed_signs": reading_sets_accuracy(best, ev, tsp, sol, inv, rinv, counts, claimed)
+            if claimed else {"n_signs_evaluated": 0}}
 
 
 def _search_vs_model(solver_dir: Path, ev: Evaluator, best: dict[str, list[str]], eval_dir: Path | None = None,
