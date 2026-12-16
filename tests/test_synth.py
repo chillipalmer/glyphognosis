@@ -76,3 +76,17 @@ def test_derived_language_is_related_and_deterministic():
     shifted = [tuple(corr[p] for p in st) for st in parent.stems]
     kept = sum(s1 == s2 for s1, s2 in zip(shifted, a.stems)) / len(a.stems)
     assert 0.5 < kept < 0.9  # about 1 - 0.5*0.6 of words survive as regular cognates
+
+
+def test_cluster_coda_rule():
+    v = lambda p: p in "aeiou"
+    kw = dict(coda="cluster", cluster_drop=set("lrmns"), offglides={"i"}, glides={"i": "j", "u": "w"})
+    spell = lambda w: "-".join(to_units(list(w), "syllabic_cv", v, **kw))
+    assert spell("knossos") == "ko-no-so"        # cluster written with the next vowel, double once, final dropped
+    assert spell("tripos") == "ti-ri-po"
+    assert spell("kalkos") == "ka-ko"            # l before a consonant left out
+    assert spell("aleksandra") == "a-le-ka-sa-da-ra"
+    assert spell("sperma") == "pe-ma"
+    assert spell("oikos") == "o-ko"              # diphthong offglide left out
+    assert spell("iereia") == "i-je-re-ja"       # glide inserted before a vowel
+    assert to_units(list("kantos"), "syllabic_cv", v, coda="cluster") == ["ka", "no", "to"]  # defaults: all echoed, final dropped

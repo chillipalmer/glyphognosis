@@ -34,6 +34,9 @@ def test_references():
     assert words_as_units("Ab, cd!") == [[["a", "b"], ["c", "d"]]]
     ph = greek_phonemes("ἄγγελος φίλος")[0]
     assert ph[0] == ["a", "n", "g", "e", "l", "o", "s"] and ph[1][0] == "F"
+    ph = greek_phonemes("εἶπον τοῦ ξένου φίλος", long_digraphs=True, split_doubles=True,
+                        merge={"l": "r", "F": "p"})[0]
+    assert ph == [list("epon"), list("to"), list("kseno"), list("piros")]
 
 
 def test_consonant_equivalents():
