@@ -9,7 +9,7 @@ held-out evidence, and say plainly when the evidence is not enough.
 
 ## Status
 
-Version 0.8. What works today:
+Version 0.9. What works today:
 
 - **Corpus layer**: a universal inscription schema (nested segments, explicit
   reading orders, damaged/missing/uncertain signs, alternatives, spatial boxes,
@@ -33,7 +33,9 @@ Version 0.8. What works today:
   logographic or not language at all, with calibrated probabilities and an
   *undetermined* answer when unsure. With a candidate language, the solver can
   also choose the spelling convention itself (`--infer-orthography`), or
-  answer that none of the conventions it knows fits.
+  answer that none of the conventions it knows fits. A mixed "cluster"
+  spelling (some closing consonants dropped, others written with the next
+  vowel) can be given for early syllabaries.
   Both are trained and tested on synthetic scripts only; see
   [docs/BENCHMARKS.md](docs/BENCHMARKS.md) for where they fail.
 

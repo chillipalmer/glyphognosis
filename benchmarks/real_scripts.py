@@ -18,13 +18,18 @@ Manifest (JSON):
       ],
       "references": {
         "R1": {"format": "letters", "path": "data/real/r1.txt"},
-        "R2": {"format": "greek_phonemes", "path": "data/real/r2.txt"}
+        "R2": {"format": "greek_phonemes", "path": "data/real/r2.txt"},
+        "R3": {"format": "greek_phonemes", "path": "data/real/r2.txt",
+               "options": {"long_digraphs": true, "split_doubles": true, "merge": {"l": "r", "F": "p"}}}
       },
       "decipher": [
         {"label": "B-vs-R1", "cipher": "B", "reference": "R1", "max_inscriptions": 600},
         {"label": "A-vs-R2", "cipher": "A", "reference": "R2",
          "drop_readings": "[A-Z#].*", "consonant_equivalents": {"r": ["r", "l"]},
-         "convention": "syllabic_cv/drop"}   # optional: give the spelling instead of inferring it
+         "convention": "syllabic_cv/drop"},   # optional: give the spelling instead of inferring it
+        {"label": "A-vs-R3", "cipher": "A", "reference": "R3", "convention": "syllabic_cv/cluster",
+         "spelling": {"cluster_drop": ["l", "r", "m", "n", "s"], "offglides": ["i"],
+                      "glides": {"i": "j", "u": "w"}}}
       ]
     }
 
@@ -39,7 +44,11 @@ Formats:
   categories kept, default letters), words_per_inscription,
   chars_per_inscription, lowercase.
 - references: "letters" (running text; words of letters, marks removed) or
-  "greek_phonemes" (Greek text; phonemes, spelling convention withheld).
+  "greek_phonemes" (Greek text; phonemes, spelling convention withheld). Optional
+  "options" are passed to greek_phonemes (long_digraphs, split_doubles, merge).
+- decipher "spelling": extra arguments for the given convention (see
+  glyphognosis.spelling.to_units: cluster_drop, offglides, glides), used with
+  "syllabic_cv/cluster".
 """
 
 from __future__ import annotations
@@ -130,7 +139,7 @@ def load_reference(r: dict) -> dict:
     if r["format"] == "letters":
         return {"units": words_as_units(text)}
     if r["format"] == "greek_phonemes":
-        return {"phonemes": greek_phonemes(text), "vowels": GREEK_VOWELS}
+        return {"phonemes": greek_phonemes(text, **r.get("options", {})), "vowels": GREEK_VOWELS}
     raise ValueError(f"unknown reference format {r['format']!r}")
 
 
@@ -149,8 +158,9 @@ def decipher_all(manifest: dict, out: Path) -> list[dict]:
             # search on its own, apart from convention choice.
             kind, _, coda = d["convention"].partition("/")
             vowels = set(ref["vowels"])
-            ref = {"units": [[to_units(w, kind, vowels.__contains__, coda=coda or "drop") for w in t]
-                             for t in ref["phonemes"]]}
+            extra = d.get("spelling", {})
+            ref = {"units": [[u for u in (to_units(w, kind, vowels.__contains__, coda=coda or "drop", **extra)
+                                          for w in t) if u] for t in ref["phonemes"]]}
         cfg = RealExperimentConfig(name=d["label"], seed=d.get("seed", 0),
                                    consonant_equivalents=d.get("consonant_equivalents", {}),
                                    **{k: d[k] for k in ("restarts", "iters", "null_runs", "decoy_runs", "phonetic_pattern",

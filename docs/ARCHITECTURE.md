@@ -112,7 +112,12 @@ suffix paradigm, word classes with a class-transition chain, and optional
 recurring formulas. Because it is new, no pretrained model can have seen it.
 
 `synth.orthography` turns phonemes into written units: alphabetic, abjad, or a
-CV syllabary that drops or echo-writes codas. `synth.script` assigns signs to
+CV syllabary that drops or echo-writes codas, or follows a mixed "cluster"
+rule (continuant codas before a consonant left out, other cluster consonants
+written with the next vowel, final consonants left out, doubled consonants
+written once, optional diphthong offglides left out and glides written in
+hiatus). The cluster rule is used when the convention is given
+(`syllabic_cv/cluster`); it is not among the conventions the solver infers. `synth.script` assigns signs to
 units with optional homophony, polyvalence, logograms, numerals, damage,
 transcription errors, missing word dividers and right-to-left storage, and
 returns the ground truth as a separate object. `control_corpus` produces

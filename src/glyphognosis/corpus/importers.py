@@ -173,14 +173,31 @@ _GREEK = {
 GREEK_VOWELS = ["a", "e", "i", "o", "u"]
 
 
-def greek_phonemes(text: str, words_per_text: int = 12) -> list[list[list[str]]]:
+def greek_phonemes(text: str, words_per_text: int = 12, merge: dict[str, str] | None = None,
+                   long_digraphs: bool = False, split_doubles: bool = False) -> list[list[list[str]]]:
     """Polytonic or monotonic Greek text to phoneme words (accents and breathings dropped,
-    long and short vowels merged, ``γ`` before velars read as a nasal)."""
+    long and short vowels merged, ``γ`` before velars read as a nasal).
+
+    Options for reading an older stage of the language or a spelling that marks fewer
+    distinctions:
+
+    * ``long_digraphs``: ``ει`` and ``ου`` are single vowels (``e``, ``o``), as in classical
+      spelling, where they mostly write long monophthongs;
+    * ``split_doubles``: ``ξ`` and ``ψ`` become two phonemes (``k s``, ``p s``);
+    * ``merge``: phoneme -> phoneme, applied last (e.g. ``{"l": "r", "F": "p"}``), for
+      distinctions the target spelling does not make.
+    """
+    merge = merge or {}
     out = []
     for w in strip_marks(text).lower().split():
+        if long_digraphs:
+            w = w.replace("ει", "ε").replace("ου", "ο")
         ph = [_GREEK[ch] for ch in w if ch in _GREEK]
         ph = ["n" if p == "g" and i + 1 < len(ph) and ph[i + 1] in {"g", "k", "K", "X"} else p
               for i, p in enumerate(ph)]
+        if split_doubles:
+            ph = [q for p in ph for q in {"X": ["k", "s"], "P": ["p", "s"]}.get(p, [p])]
+        ph = [merge.get(p, p) for p in ph]
         if ph:
             out.append(ph)
     return [out[i:i + words_per_text] for i in range(0, len(out), words_per_text)]

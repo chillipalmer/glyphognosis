@@ -415,6 +415,60 @@ claimed 30 to 36 signs on the last two, about 90% wrong. The full-size
 control passes with two restarts at the best score and weight 0.24, close to
 both thresholds.
 
+## Mixed cluster spelling and an older reference stage (0.9.0)
+
+**Why.** The real archaic syllabary above was read against a much later stage
+of its language, spelled with closing consonants either all dropped or all
+echoed. Neither matches how that syllabary actually writes: it leaves out
+continuant codas (l, r, m, n, s) before a consonant, writes stop clusters with
+the next vowel, leaves out final consonants, writes doubled consonants once,
+leaves out the second part of i-diphthongs, writes a glide in hiatus after i
+and u, and does not separate l from r or voiced and aspirated stops from plain
+ones.
+
+**What changed.**
+
+- `syllabic_cv/cluster`: a new coda rule in `glyphognosis.spelling.to_units`
+  with the options `cluster_drop`, `offglides` and `glides` (see
+  ARCHITECTURE.md). It is used only when the convention is given; inference
+  still tries the four earlier conventions.
+- `greek_phonemes` options: `long_digraphs` (the two digraphs that write long
+  monophthongs in classical spelling become single vowels), `split_doubles`
+  (the two double-consonant letters become two phonemes) and `merge`
+  (phoneme to phoneme, for distinctions the target spelling does not make).
+- The real-corpus harness passes `options` for a reference and `spelling` for
+  a given convention.
+
+**Runs** (local data, neutral labels; word signs, numerals and unread signs
+set apart before blinding; all 73 remaining sound signs counted; the
+reference is about 260,000 words of classical-period prose, much closer in
+date to the corpus than the earlier reference):
+
+| Run | Verdict | Sign accuracy (type / token) | Consonant right (tokens) | Vowel right (tokens) | Signs claimed | Mixture weight | Restarts at best |
+|---|---|---|---|---|---|---|---|
+| control: classical prose spelled with the cluster rule vs the other half (41,000 sign tokens) | consistent | 1.00 / 1.00 | 1.00 | 1.00 | 54 (all right) | 0.36 | 6 |
+| archaic syllabary vs classical stage, codas dropped, nothing merged | partial | 0.07 / 0.14 | 0.25 | 0.37 | 0 | 0.03 to 0.04 | 2 |
+| same, cluster rule and merges | partial | 0.08 / 0.16 | 0.36 | 0.40 | 0 | 0.04 to 0.05 | 1 |
+
+Frequency baseline: 0.01 by type. The earlier, later-stage reference gave
+0.07 / 0.14 with codas dropped.
+
+**Ceiling check (evaluator side only).** Spelling the reference with the true
+key's conventions, 26% of the corpus's fully legible word tokens (15.5% of
+word types) have a matching reference word under the cluster rule, against
+20% (12%) with codas dropped. Most matches are short words that can match by
+chance; the corpus is mostly names, places and commodity lists, which prose of
+a later period rarely contains.
+
+**Reading.** The spelling model is right (the control is read perfectly, with
+the same rule on both sides) and it brings the reference measurably closer
+(word matches up by about a quarter, consonants right 25% to 36%), but the
+reading still adds too little to clear the weight floor of 0.1, so no sign is
+claimed. That is the right answer for a reading that is 8% right. The limit
+is now the content and the sound changes between the stages (sounds lost in
+the later stage, labiovelars split three ways, a long vowel shifted), not the
+spelling rule or the search.
+
 ## Script type from signs alone (0.7.0)
 
 `python benchmarks/train_script_classifier.py OUT --train 12000 --test 1000 --compare OLD_MODEL.json --install`
@@ -631,6 +685,7 @@ right), not the convention choice.
    (sections above). It declines often on small or unusual corpora, many
    interchangeable signs still make sound scripts look syllabic, controls have
    not been tested with damage, and nothing has been checked on a real corpus.
-   Only four spelling conventions are tried.
+   Only four spelling conventions are tried (a fifth, the mixed cluster rule,
+   can be given but is not inferred).
 5. **Cost.** Each run now fits the reading 1 + 19 + 19 times; a syllabic run
    takes about 10 minutes on one core.
