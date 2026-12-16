@@ -2,5 +2,9 @@
  "spelling-families-v1": {
   "sha256": "2bdfb1a4cc1f35c06f71b558c780df3f385c2c1f77c565b888bfcb8f21f554a9",
   "file": "spelling-families-v1.json"
+ },
+ "real-heldout-v1": {
+  "sha256": "abf2570752deaa177a9e39c83c09f8401bca7b3b0ae3a4fa30cacb1622b42665",
+  "file": "local manifest (git-ignored data/)"
  }
 }
