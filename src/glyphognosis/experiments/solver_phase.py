@@ -398,7 +398,7 @@ def run(solver_dir: Path, out_dir: Path) -> dict[str, Any]:
                 main = fit_and_score(dev, val, lm, unit_freq, params, seed)
                 screened = None  # the evidence tests are run again, in full, for the refined spelling
                 ortho_inference["none_of_these_before_search"] = ortho_inference.get("none_of_these")
-                ortho_inference["none_of_these"] = False
+                ortho_inference["none_of_these"] = None  # decided by the evidence tests on the refined spelling
                 params = dict(params, orthography=spelling.kind)
     else:
         ref = json.loads((solver_dir / "reference_text.json").read_text())
