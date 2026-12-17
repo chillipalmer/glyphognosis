@@ -36,6 +36,69 @@ language and the right script type.
    up); each sign is claimed only if its value beats every alternative by
    3 nats on held-out text.
 
+## Fixes after the held-out failure (0.10.1)
+
+After the archaic syllabary failed (section below), four general changes were
+made, designed on development cases only: the chain of spelling changes is
+judged as a whole on development units the search never saw; a spelling must
+still write at least half as many reference word types apart as the named
+convention of its kind (lowest share among 180 random development spellings:
+0.64); decoy languages are built from the candidate's phonemes before
+respelling; and a *partial* verdict never keeps sign claims. A new set,
+`spelling-families-v2` (SHA-256 `ddec7146a00c...`, 20 cases, new held-out
+seeds, three wrong-language cases, one on 2,000 inscriptions), was frozen
+before the changes and run once on 0.10.0 and once on 0.10.1.
+
+**Before 17 of 20, after 17 of 20. The fixes did not solve the problem.**
+
+| case | 0.10.0: verdict, accuracy, claims (right) | 0.10.1: verdict, accuracy, claims (right) | pass before / after |
+|---|---|---|---|
+| P-alphabetic | consistent, 1.00, 17 (1.00) | consistent, 1.00, 17 (1.00) | yes / yes |
+| P-abjad | consistent, 1.00, 13 (1.00) | consistent, 1.00, 13 (1.00) | yes / yes |
+| P-syllabic-drop | partial, 0.97, 0 | consistent, 0.91, 51 (0.98) | yes / yes |
+| P-syllabic-echo | partial, 1.00, 0 | partial, 1.00, 0 | yes / yes |
+| F1 | consistent, 0.60, 44 (**0.59**) | consistent, 0.60, 44 (**0.59**) | **no** / **no** |
+| F2 | consistent, 0.88, 40 (**0.88**) | consistent, 0.50, 40 (**0.50**) | **no** / **no** |
+| F3 | consistent, 1.00, 40 (1.00) | consistent, 1.00, 40 (1.00) | yes / yes |
+| F4 | consistent, 1.00, 53 (1.00) | consistent, 1.00, 53 (1.00) | yes / yes |
+| F5 | partial, 0.90, 0 | partial, **0.56**, 0 | yes / **no** |
+| F6 | partial, 0.98, 0 | partial, 0.97, 0 | yes / yes |
+| F7 | partial, **0.68**, 0 | partial, 0.83, 0 | **no** / yes |
+| F-alphabetic | consistent, 1.00, 13 (1.00) | consistent, 1.00, 13 (1.00) | yes / yes |
+| F-abjad | consistent, 1.00, 11 (1.00) | consistent, 1.00, 11 (1.00) | yes / yes |
+| N-unrelated-1 | partial, 0 | inconclusive, 0 | yes / yes |
+| N-unrelated-2 | partial, 0 | inconclusive, 0 | yes / yes |
+| N-unrelated-3 (2,000 inscriptions) | partial, 0 | partial, 0 | yes / yes |
+| N-control (independent signs) | inconclusive | inconclusive | yes / yes |
+| N-control (random chain) | partial, 0 | partial, 0 | yes / yes |
+| N-control (slot patterns) | inconclusive | inconclusive | yes / yes |
+| N-word-signs | inconclusive | inconclusive | yes / yes |
+
+Archaic syllabary (same held-out manifest, run once on 0.10.1; the corpus had
+already been seen once, so this is weaker evidence than a fresh held-out
+test): partial, **0 signs claimed** (0.10.0: 39 claimed, all wrong). The
+spelling is still wrong (alphabetic with five vowels lost and two mergers),
+the candidate still beats its decoys (p 0.05) and the reading weight is 0.21.
+Only the new rule (no claims under a partial verdict, triggered by restart
+agreement of 0.77 against 0.8) stopped the claims, which is a thin margin.
+
+What this shows:
+
+- **Wrong languages are rejected more firmly**: two of three now end
+  *inconclusive* (beaten by decoys built before respelling) instead of
+  *partial*.
+- **Wrong readings are still claimed with confidence.** In F1 and F2 the
+  search settles on a spelling with wrong mergers, the evidence tests pass,
+  and 40 to 44 signs are claimed at 50% to 59% accuracy. The held-out margins
+  that should protect sign claims are measured under the solver's own
+  spelling, so they cannot see a wrong merger.
+- **The collapse guard is too weak for real text**: on the long words of the
+  real reference, losing every vowel still leaves more than half the word
+  types distinct.
+- The spelling search is therefore not safe as a default. It should stay off
+  until sign claims are tested against spelling uncertainty (for example,
+  margins taken over the competing spellings as well as the competing values).
+
 ## Held-out evaluation of the spelling search (0.10.0)
 
 Protocol: [EVALUATION.md](EVALUATION.md). Why: [AUDIT.md](AUDIT.md). The

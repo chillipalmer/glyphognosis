@@ -52,3 +52,12 @@ in the local tests (data not included; neutral label as elsewhere).
    [BENCHMARKS.md](BENCHMARKS.md).
 
 See [EVALUATION.md](EVALUATION.md) for the protocol.
+
+## Status after two frozen sets (0.10.1)
+
+The general family stays: no script-specific rule is back. The search over
+it is **off by default** (`spelling_search=False`): on the second frozen set
+it still let two synthetic cases claim readings that were 50% to 59% right,
+and on the archaic syllabary it still chose a wrong spelling (it claimed
+nothing only because restarts disagreed). Turning it on again needs sign
+claims that hold up under spelling uncertainty, tested on a new frozen set.
