@@ -127,7 +127,56 @@ def draw_spelling_families_v1() -> dict:
     }
 
 
-DRAWERS = {"spelling-families-v1": draw_spelling_families_v1}
+def draw_spelling_families_v2() -> dict:
+    """Second set, drawn after the first held-out real-corpus failure: same kinds of positive
+    cases on new seeds, and more wrong-language cases, one of them on a large corpus (the real
+    failure was a wrong reading accepted on a large corpus)."""
+    from glyphognosis.spelling import Spelling
+    from glyphognosis.synth.language import LanguageConfig, SyntheticLanguage
+
+    rng = random.Random("frozen-spelling-families-v2")
+    seeds = iter(range(HELD_OUT_SEED_BASE + 2000, HELD_OUT_SEED_BASE + 3000))
+    lang_of = lambda seed: SyntheticLanguage(LanguageConfig(seed=seed, **LANGUAGE))
+    cases = []
+    for name in ("alphabetic", "abjad", "syllabic_cv/drop", "syllabic_cv/echo"):
+        cases.append({"id": f"P-{name.replace('/', '-')}", "group": "named convention", "seed": next(seeds),
+                      "script": {"spelling": Spelling.preset(name).to_dict()}, "expect": "read"})
+    for i in range(7):
+        s = next(seeds)
+        L = lang_of(s)
+        cases.append({"id": f"F{i + 1}-syllabic", "group": "family draw", "seed": s,
+                      "script": {"spelling": _random_spelling(rng, "syllabic_cv", L.consonants, L.vowels)},
+                      "expect": "read"})
+    for kind in ("alphabetic", "abjad"):
+        s = next(seeds)
+        L = lang_of(s)
+        sp = _random_spelling(rng, kind, L.consonants, L.vowels)
+        if not sp["sound_map"]:
+            a, b = rng.sample(L.consonants, 2)
+            sp["sound_map"] = {a: b}
+        cases.append({"id": f"F-{kind}", "group": "family draw", "seed": s, "script": {"spelling": sp},
+                      "expect": "read"})
+    for i, n in enumerate((600, 600, 2000)):
+        s = next(seeds)
+        L = lang_of(s)
+        c = {"id": f"N-unrelated-{i + 1}" + ("-large" if n > 600 else ""), "group": "negative", "seed": s,
+             "reference": {"unrelated": True},
+             "script": {"spelling": _random_spelling(rng, "syllabic_cv", L.consonants, L.vowels)},
+             "expect": "no_claims"}
+        if n != 600:
+            c["overrides"] = {"n_inscriptions": n}
+        cases.append(c)
+    for ctl in ("iid_powerlaw", "chain_random", "slots"):
+        cases.append({"id": f"N-control-{ctl}", "group": "negative", "seed": next(seeds), "control": ctl,
+                      "script": {"orthography": "syllabic_cv"}, "expect": "no_claims"})
+    cases.append({"id": "N-word-signs", "group": "negative", "seed": next(seeds),
+                  "script": {"orthography": "logographic"}, "expect": "no_claims"})
+    spec = draw_spelling_families_v1()
+    spec.update(name="spelling-families-v2", frozen_on="2026-12-17", cases=cases)
+    return spec
+
+
+DRAWERS = {"spelling-families-v1": draw_spelling_families_v1, "spelling-families-v2": draw_spelling_families_v2}
 
 
 def sha256(path: Path) -> str:
@@ -158,7 +207,7 @@ def run_case(args: tuple[dict, dict, str]) -> dict:
     case, defaults, out = args
     from glyphognosis.experiments.runner import ExperimentConfig, run_experiment
 
-    d = dict(defaults)
+    d = {**defaults, **case.get("overrides", {})}
     lang = dict(d.pop("language", {}))
     cfg = ExperimentConfig(name=case["id"], seed=case["seed"], language=lang, script=dict(case.get("script", {})),
                            reference=dict(case.get("reference", {})), control=case.get("control"), **d)
