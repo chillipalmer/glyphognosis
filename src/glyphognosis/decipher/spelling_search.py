@@ -43,7 +43,9 @@ class SearchBudget:
     shortlist: int = 4
     max_changes: int = 12
     screen_words: int = 60000  # reference words used to screen (all are used for the careful refit)
-    score_share: float = 0.3  # share of development units held back to judge changes
+    score_share: float = 0.25  # share of development units used to choose single changes
+    confirm_share: float = 0.2  # share held back to judge the whole chain
+    min_distinct: float = 0.5  # collapse guard: share of word types still written apart (see refine_spelling)
     t_start: float = 3.0  # nats per 1000 events: a local refit, not a fresh search
     t_end: float = 0.05
 
@@ -155,11 +157,40 @@ class _Judge:
         return key, np.array(per), solver
 
 
+def distinctness(sp: Spelling, word_types: Sequence[tuple[str, ...]], is_vowel) -> float:
+    """Share of the reference's word types that the spelling still writes differently."""
+    if not word_types:
+        return 1.0
+    return len({tuple(sp.spell(w, is_vowel)) for w in word_types}) / len(word_types)
+
+
+PRESETS_OF = {"alphabetic": ["alphabetic"], "abjad": ["abjad"],
+              "syllabic_cv": ["syllabic_cv/drop", "syllabic_cv/echo"]}
+
+
+def _paired(d: np.ndarray, seed: int) -> float:
+    if not len(d):
+        return 0.0
+    boots = np.random.default_rng(seed).integers(0, len(d), (1000, len(d)))
+    return float(np.quantile(d[boots].sum(axis=1), 0.025))
+
+
 def refine_spelling(start: Spelling, start_key_values: dict[str, str], dev: CipherText,
                     phoneme_texts: Sequence[Sequence[Sequence[str]]], vowels: Sequence[str], params: dict,
                     seed: int, budget: SearchBudget | None = None) -> dict[str, Any]:
-    """Greedy search of the spelling family from ``start``. Returns the chosen spelling
-    and a log of every round (all changes considered are counted, accepted or not)."""
+    """Greedy search of the spelling family from ``start``, then a check of the whole chain.
+
+    Development units are divided three ways: keys are fitted on one part, single changes
+    are chosen on a second, and the chain of accepted changes is judged on a third that the
+    search never saw. Each prefix of the chain is refitted and scored there; the best prefix
+    is kept only if it beats the starting spelling (paired-bootstrap 95% lower bound above
+    zero) by more than the summed naming cost of its changes. Otherwise the start is kept.
+
+    Collapse guard: a change is not considered if the spelling would write fewer than
+    ``min_distinct`` (share) of the reference's word types differently, relative to the
+    most distinctive named convention of the same kind. On 180 random spellings drawn from
+    the family for development languages the lowest share was 0.64; the floor is 0.5.
+    """
     b = budget or SearchBudget(**params.get("spelling_budget", {}))
     is_vowel = set(vowels).__contains__
     cons, vows = inventory(phoneme_texts, vowels)
@@ -169,9 +200,12 @@ def refine_spelling(start: Spelling, start_key_values: dict[str, str], dev: Ciph
     idx = list(range(len(dev.units)))
     rng.shuffle(idx)
     k = int(round(len(idx) * b.score_share))
-    score_ct = CipherText(units=[dev.units[i] for i in sorted(idx[:k])])
-    fit_ct = CipherText(units=[dev.units[i] for i in sorted(idx[k:])])
+    kc = int(round(len(idx) * b.confirm_share))
+    confirm_ct = CipherText(units=[dev.units[i] for i in sorted(idx[:kc])])
+    score_ct = CipherText(units=[dev.units[i] for i in sorted(idx[kc:kc + k])])
+    fit_ct = CipherText(units=[dev.units[i] for i in sorted(idx[kc + k:])])
     judge = _Judge(fit_ct, score_ct, dev.signs(), params["lm_order"], b, seed)
+    confirm = _Judge(fit_ct, confirm_ct, dev.signs(), params["lm_order"], b, seed + 1)
     # screening uses a sample of the reference; careful refits use all of it
     flat = list(phoneme_texts)
     n_words, screen_texts = 0, []
@@ -180,6 +214,8 @@ def refine_spelling(start: Spelling, start_key_values: dict[str, str], dev: Ciph
             break
         screen_texts.append(t)
         n_words += len(t)
+    types = sorted({tuple(w) for t in screen_texts for w in t})
+    floor = b.min_distinct * max(distinctness(Spelling.preset(p), types, is_vowel) for p in PRESETS_OF[start.kind])
 
     def lm_for(sp: Spelling, texts) -> NgramLM:
         return NgramLM(_units(texts, sp, is_vowel, dividers), order=params["lm_order"])
@@ -189,9 +225,11 @@ def refine_spelling(start: Spelling, start_key_values: dict[str, str], dev: Ciph
     s0 = SubstitutionSolver(cur_lm, dev.signs())
     cur_key = s0.key_array({s: v for s, v in start_key_values.items() if v in cur_lm.index})
     cur_key, cur_scores, cur_solver = judge.evaluate(cur_lm, cur_key, b.refit_iters, "start")
+    chain = [(start, None, 0.0, cur_key, cur_solver)]  # (spelling, change, naming cost, key, solver)
     rounds = []
     for r in range(b.max_changes):
-        changes = candidate_changes(cur, cons, vows)
+        changes = [(d, sp) for d, sp in candidate_changes(cur, cons, vows)
+                   if distinctness(sp, types, is_vowel) >= floor]
         if not changes:
             break
         screen_cur_lm = lm_for(cur, screen_texts)
@@ -216,11 +254,9 @@ def refine_spelling(start: Spelling, start_key_values: dict[str, str], dev: Ciph
             init = carry_key(stay_key, stay_solver, lm, sp, cur, phonemes, lm.units[0])
             key, sc, solver = judge.evaluate(lm, init, b.refit_iters, f"r{r}-{desc}")
             d = sc - stay_scores
-            boots = np.random.default_rng(seed + r).integers(0, len(d), (1000, len(d)))
-            lo = float(np.quantile(d[boots].sum(axis=1), 0.025)) if len(d) else 0.0
-            row = {"change": desc, "screen_gain": gain_screen, "gain": float(d.sum()), "ci95_low": lo,
-                   "penalty": penalty}
-            tried.append(row)
+            lo = _paired(d, seed + r)
+            tried.append({"change": desc, "screen_gain": gain_screen, "gain": float(d.sum()), "ci95_low": lo,
+                          "penalty": penalty})
             if lo > 0 and d.sum() > penalty and (best is None or d.sum() > best[0]):
                 best = (float(d.sum()), desc, sp, lm, key, sc, solver)
         rounds.append({"round": r + 1, "changes_considered": len(changes), "shortlist": tried,
@@ -228,10 +264,35 @@ def refine_spelling(start: Spelling, start_key_values: dict[str, str], dev: Ciph
         if best is None:
             cur_key, cur_scores, cur_solver = stay_key, stay_scores, stay_solver
             break
-        _, _, cur, cur_lm, cur_key, cur_scores, cur_solver = best
-    return {"spelling": cur, "start": start, "rounds": rounds, "final_score": float(cur_scores.sum()),
-            "consonants": cons, "vowels": vows,
-            "definition": "greedy search of the spelling family; each change judged by held-out log P(cipher) "
-                          "on a share of dev units the key was not fitted on, against the unchanged spelling "
-                          "refitted with the same budget; kept if the paired-bootstrap 95% lower bound is above 0 "
-                          "and the gain exceeds log(number of changes considered)"}
+        _, desc, cur, cur_lm, cur_key, cur_scores, cur_solver = best
+        chain.append((cur, desc, penalty, cur_key, cur_solver))
+
+    # Whole-chain check on units the search never saw: refit every prefix from the key it was found with.
+    prefixes = []
+    for j, (sp, _, _, key_j, solver_j) in enumerate(chain):
+        lm = lm_for(sp, phoneme_texts)
+        init = carry_key(key_j, solver_j, lm, sp, sp, phonemes, lm.units[0])
+        _, sc, _ = confirm.evaluate(lm, init, b.refit_iters, f"confirm-{j}")
+        prefixes.append(sc)
+    base = prefixes[0]
+    check = []
+    keep = 0
+    best_gain = 0.0
+    for j in range(1, len(chain)):
+        d = prefixes[j] - base
+        cost = sum(c[2] for c in chain[1:j + 1])
+        lo = _paired(d, seed + 100 + j)
+        ok = lo > 0 and d.sum() > cost
+        check.append({"changes": j, "gain": float(d.sum()), "ci95_low": lo, "naming_cost": cost, "passes": ok})
+        if ok and d.sum() - cost > best_gain:
+            keep, best_gain = j, float(d.sum() - cost)
+    chosen = chain[keep][0]
+    return {"spelling": chosen, "start": start, "rounds": rounds, "chain": [c[1] for c in chain[1:]],
+            "kept_changes": keep, "chain_check": check, "final_score": float(prefixes[keep].sum()),
+            "distinct_floor": floor, "consonants": cons, "vowels": vows,
+            "definition": "greedy search of the spelling family: keys fitted on one part of dev, each change "
+                          "chosen on a second part against the unchanged spelling refitted with the same budget "
+                          "(paired-bootstrap 95% lower bound above 0, gain above log(changes considered)); the "
+                          "chain is then judged on a third part the search never saw, and its best prefix kept "
+                          "only if it beats the start by more than the summed naming cost; spellings that write "
+                          "fewer than half as many word types apart as the named convention are not considered"}
