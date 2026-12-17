@@ -36,8 +36,9 @@ Version 0.10. What works today:
   answer that none of the conventions it knows fits. Since 0.10 a spelling is
   a point in one general family (sound mergers and losses, which consonants
   are written before a consonant, final and doubled consonants, vowel
-  sequences, glides), and the solver infers that point from the cipher; no
-  setting is written for any particular script.
+  sequences, glides). An experimental search infers that point from the cipher
+  (`spelling_search`, off by default: on held-out tests it still claims wrong
+  readings in some cases; see docs/BENCHMARKS.md).
   Both are trained and tested on synthetic scripts only; see
   [docs/BENCHMARKS.md](docs/BENCHMARKS.md) for where they fail.
 

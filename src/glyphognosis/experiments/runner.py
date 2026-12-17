@@ -60,7 +60,7 @@ class ExperimentConfig:
     equivalence_tolerance: float = 0.01
     split: tuple[float, float, float] = (0.6, 0.2, 0.2)
     infer_orthography: bool = False  # blind level 2: the solver must choose the spelling convention itself
-    spelling_search: bool = True  # with infer_orthography: also search the general spelling family (0.10)
+    spelling_search: bool = False  # experimental (0.10): also search the spelling family; not safe yet, see BENCHMARKS.md
     reference: dict[str, Any] = field(default_factory=dict)  # {} same language; {"divergence": d}; {"unrelated": True}
     control: str | None = None  # e.g. "iid_powerlaw": replace the cipher by a non-linguistic control
     evaluate_test: bool = False  # touch the held-out test set only for a final, pre-registered run

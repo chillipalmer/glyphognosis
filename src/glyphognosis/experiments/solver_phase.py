@@ -123,7 +123,8 @@ def decoy_reference(ref: list[list[list[str]]], seed: int) -> list[list[list[str
 
 
 def decoy_test(dev: CipherText, val: CipherText, ref: list[list[list[str]]], lm: NgramLM, params: dict,
-               seed: int, observed: float, early_stop: bool = False) -> dict[str, Any]:
+               seed: int, observed: float, early_stop: bool = False, phonemes: list | None = None,
+               spelling: Spelling | None = None, vowels: list[str] | None = None) -> dict[str, Any]:
     """Fit the same pipeline with decoy languages in place of the candidate.
 
     p = (1 + decoys scoring at least the candidate) / (1 + decoys). With
@@ -136,7 +137,15 @@ def decoy_test(dev: CipherText, val: CipherText, ref: list[list[list[str]]], lm:
     vals: list[float] = []
     k = 0
     for j in range(n):
-        dref = _reference_units(decoy_reference(ref, seed * 7919 + j), params["use_dividers"])
+        if phonemes is not None and spelling is not None:
+            # Since 0.10.1: decoys are built from the candidate's phonemes and only then respelled,
+            # so a spelling that merges away the language's distinctions gives its decoys the same
+            # chance (built from already-respelled units, a collapsed spelling had weak decoys).
+            dph = decoy_reference(phonemes, seed * 7919 + j)
+            dref = _reference_units(spell_texts(dph, spelling, set(vowels or []).__contains__),
+                                    params["use_dividers"])
+        else:
+            dref = _reference_units(decoy_reference(ref, seed * 7919 + j), params["use_dividers"])
         dlm = NgramLM(dref, order=params["lm_order"], vocab=lm.units)
         dfreq = Counter(u for t in dref for u in t)
         nparams = dict(params, restarts=max(2, params["restarts"] // 2), max_restarts=0)  # no adaptive search for comparison fits
@@ -336,7 +345,8 @@ def infer_orthography(solver_dir: Path, dev: CipherText, val: CipherText, params
     if params.get("decoy_runs", 19) and 1 / (params.get("decoy_runs", 19) + 1) <= alpha:
         for r in rows:
             obs = r["res"]["scores"]["val_ll_per_event"]
-            t = decoy_test(dev, val, r["ref"], r["lm"], params, seed, obs, early_stop=True)
+            t = decoy_test(dev, val, r["ref"], r["lm"], params, seed, obs, early_stop=True,
+                           phonemes=data["texts"], spelling=Spelling.preset(r["hypothesis"]), vowels=data["vowels"])
             scr = {"p_decoy": t["p"], "decoys_run": len(t["values"])}
             r["screen"] = {"decoys": t, "null": None}
             if t["passed"] and params["null_runs"]:
@@ -452,7 +462,9 @@ def run(solver_dir: Path, out_dir: Path) -> dict[str, Any]:
     if screened is not None:  # complete when it passed; when it failed, more decoys cannot change that
         decoy_vals = screened["decoys"]["values"]
     else:
-        decoy_vals = decoy_test(dev, val, ref, lm, params, seed, obs)["values"]
+        ph = json.loads((solver_dir / "reference_phonemes.json").read_text()) if spelling is not None else None
+        decoy_vals = decoy_test(dev, val, ref, lm, params, seed, obs, phonemes=ph and ph["texts"],
+                                spelling=spelling, vowels=ph and ph["vowels"])["values"]
 
     null_arr = np.array(null_vals) if null_vals else np.array([np.nan])
     exceed = int((null_arr >= obs).sum())
@@ -509,6 +521,7 @@ def run(solver_dir: Path, out_dir: Path) -> dict[str, Any]:
     elif mean_stab < params.get("stability_threshold", 0.8):
         verdict = "partial"
         reason = "held-out fit beats the null, but equally good restarts disagree on many sign values"
+        reading_withdrawn = True  # since 0.10.1: no sign claims under any partial verdict
     else:
         verdict = "consistent"
         reason = ("held-out fit beats the null and equally good restarts agree; this is predictive "

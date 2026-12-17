@@ -52,7 +52,7 @@ class RealExperimentConfig:
     # Evaluator only: acceptable reference values per consonant of a true reading, for spellings
     # that merge sounds (e.g. one sign series for several stops). {"r": ["r", "l"], ...}
     consonant_equivalents: dict[str, list[str]] = field(default_factory=dict)
-    spelling_search: bool = True  # search the general spelling family (0.10); only with phonemic references
+    spelling_search: bool = False  # experimental (0.10): search the general spelling family; not safe yet, see BENCHMARKS.md
 
 
 def _acceptable(value: str, eq: dict[str, list[str]]) -> list[str]:
