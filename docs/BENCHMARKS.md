@@ -36,6 +36,107 @@ language and the right script type.
    up); each sign is claimed only if its value beats every alternative by
    3 nats on held-out text.
 
+## Held-out evaluation of the spelling search (0.10.0)
+
+Protocol: [EVALUATION.md](EVALUATION.md). Why: [AUDIT.md](AUDIT.md). The
+test set below was drawn from held-out seeds and its hash committed before
+any decoder change; it was then run once on the 0.9.0 decoder ("before") and
+once on 0.10.0 ("after"). Every case is shown.
+
+```bash
+python benchmarks/frozen.py run spelling-families-v1 OUT --label after
+```
+
+Set `spelling-families-v1` (SHA-256 `2bdfb1a4cc1f...`): 600 inscriptions,
+spelling withheld (the solver receives the candidate language as phonemes),
+4 restarts, 19 null runs, 19 decoys. "P" cases use a named convention, "F"
+cases a random point of the general family (per-consonant coda handling,
+finals, doubled consonants, vowel sequences, glides, mergers and lost
+sounds), "N" cases must end with no sign claimed. Reading accuracy expands
+each value through each side's sound changes; over-merging counts as wrong.
+
+**Before 13 of 17, after 16 of 17.**
+
+| case | true spelling | before: verdict, accuracy, claims (right) | after: spelling found | after: verdict, accuracy, claims (right) | pass before / after |
+|---|---|---|---|---|---|
+| P-alphabetic | alphabetic | consistent, 1.00, 17 (1.00) | alphabetic | consistent, 1.00, 17 (1.00) | yes / yes |
+| P-abjad | consonant-only | consistent, 1.00, 13 (1.00) | consonant-only | consistent, 1.00, 13 (1.00) | yes / yes |
+| P-syllabic-drop | syllabary, codas dropped | partial, 0.86, 0 | codas dropped, with three wrong mergers | partial, **0.42**, 0 | yes / **no** |
+| P-syllabic-echo | syllabary, codas echoed | consistent, 1.00, 54 (1.00) | codas echoed | consistent, 1.00, 54 (1.00) | yes / yes |
+| F1 | mixed codas, 1 offglide, 1 glide | partial, 0.83, 0 | coda set exact, wrong offglide vowel, no glide | partial, 0.85, 0 | yes / yes |
+| F2 | mixed codas, 1 glide, 1 merger, 1 loss | consistent, 0.89, 25 (**0.92**) | 1 coda consonant missed, an extra glide, merger and loss right | consistent, 1.00, 26 (1.00) | **no** / yes |
+| F3 | mixed codas, 1 merger | partial, 0.91, 0 | exact up to one coda consonant | consistent, 1.00, 51 (1.00) | yes / yes |
+| F4 | mixed codas, 1 offglide, 1 glide | consistent, 0.81, 31 (**0.94**) | offglide and glide right, 4 coda consonants missed | consistent, 0.94, 33 (1.00) | **no** / yes |
+| F5 | mixed codas, doubles once, 3 mergers | partial, **0.78**, 0 | all 3 mergers right, 1 coda consonant missed | consistent, 1.00, 50 (1.00) | **no** / yes |
+| F6 | mixed codas, 1 merger | partial, 0.93, 0 | merger right, 2 coda consonants missed | consistent, 1.00, 52 (1.00) | yes / yes |
+| F7 | mixed codas, 1 glide, 1 merger | partial, 0.92, 0 | exact except the glide | consistent, 1.00, 58 (1.00) | yes / yes |
+| F-alphabetic | alphabetic, 1 merger | consistent, 1.00, 16 (1.00) | merger right | consistent, 1.00, 16 (1.00) | yes / yes |
+| F-abjad | consonant-only, 2 mergers | partial, **0.64**, 0 | both mergers right | consistent, 1.00, 10 (1.00) | **no** / yes |
+| N-unrelated | unrelated language | partial, 0 claims | consonant-only with 5 changes | partial, 0 claims | yes / yes |
+| N-control (independent signs) | not language | inconclusive | | inconclusive | yes / yes |
+| N-control (slot patterns) | not language | inconclusive | | inconclusive | yes / yes |
+| N-word-signs | word signs | inconclusive | | inconclusive | yes / yes |
+
+What this shows:
+
+- **Unknown spellings are now read.** Of the nine random spellings, the
+  0.9.0 decoder reached a consistent reading in 3 and claimed wrong values in
+  2; 0.10.0 reaches a consistent reading in 8, and all 296 signs it claims are
+  right. The mergers it finds are the true ones in every F case.
+- **No false positives.** The wrong language, both controls and the word-sign
+  script still end with no sign claimed, although the search is free to
+  reshape the spelling for them too.
+- **One regression, reported as such.** On the plain syllabary with codas
+  dropped, the search merged sounds that the script keeps apart (two
+  consonants into a third, one vowel into another); accuracy fell from 0.86
+  to 0.42. No sign was claimed, so the gates held, but the reading is worse.
+  Merging can raise held-out likelihood when the key is still partly wrong,
+  because it hides the errors. A stricter test for mergers is open work.
+- **Cost.** About 15 minutes a case on one core, against 3 before.
+- Coda sets are often found only in part (a consonant rarely seen before
+  another consonant gives the search little evidence); this costs little
+  accuracy.
+
+Development checks (seeds 100 to 106, never frozen) were used to set the
+search budget: in one of five the search ran out of changes at 8, which was
+raised to 12 before the frozen run.
+
+### Held-out real corpus: the archaic syllabary (local data, neutral labels)
+
+Manifest `real-heldout-v1` (hash registered before the change): the whole
+corpus (5,226 texts, 73 sound signs; word signs, numerals and unread signs set
+aside before blinding), about 315,000 words of classical-period prose as the
+reference (phonemes; two reading options describing the reference's own
+pronunciation, fixed in advance), spelling inferred, 6 restarts, 19 null runs,
+19 decoys. Run once on each version.
+
+| version | spelling chosen | verdict | p null / p decoy | reading weight | signs claimed | right |
+|---|---|---|---|---|---|---|
+| 0.9.0 | consonant-only | partial (restarts disagree) | 0.05 / 0.05 | 0.16 to 0.17 | 39 | **0** |
+| 0.10.0 | alphabetic with 11 sound changes (four vowels and three consonants lost, four mergers): 9 units left | **consistent** | 0.05 / 0.05 | 0.20 | 39 | **0** |
+
+**Both versions fail this test, and 0.10.0 fails worse.** Neither finds the
+syllabic spelling, and both claim 39 sign values that are all wrong; 0.10.0
+also calls the result consistent. Two causes, both general and both open:
+
+1. **The spelling search can collapse the reference.** From every starting
+   convention it merged or dropped sounds until a handful of units remained
+   (9 from the alphabetic start). With 73 signs and few units, many readings
+   fit equally well, and the held-out likelihood still rose. This is the same
+   failure as the plain-syllabary regression in the synthetic set, at a larger
+   scale. Each change is tested against the current spelling, but nothing
+   tests a long chain of changes as a whole, or against the evidence it needs
+   to name every merger.
+2. **The evidence tests do not catch it.** The decoy languages are built from
+   the reference *after* it is respelled, so a collapsed reference gives
+   equally collapsed decoys, and the candidate still beats them. And since
+   0.8.0 a *partial* verdict from disagreeing restarts keeps sign claims; the
+   0.9.0 run claimed 39 wrong values that way.
+
+The synthetic held-out set did not show either problem at this strength (16
+of 17), which is why a real held-out test matters. Fixes must be designed on
+development cases and judged on new frozen sets, not on this corpus.
+
 ## Summary
 
 | Situation | Runs | Verdicts | Sign claims |
@@ -416,6 +517,10 @@ control passes with two restarts at the best score and weight 0.24, close to
 both thresholds.
 
 ## Mixed cluster spelling and an older reference stage (0.9.0)
+
+*Superseded in 0.10.0: the rule and merges below were set by hand from the
+known spelling of the corpus they were tested on. See [AUDIT.md](AUDIT.md);
+the corpus is now a held-out test (section above).*
 
 **Why.** The real archaic syllabary above was read against a much later stage
 of its language, spelled with closing consonants either all dropped or all

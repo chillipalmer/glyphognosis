@@ -1,0 +1,485 @@
+{
+ "name": "spelling-families-v2",
+ "frozen_on": "2026-12-17",
+ "purpose": "Does the decoder read scripts whose spelling it was not told, when the spelling is a random point of the general family (coda handling, doubled consonants, vowel sequences, mergers and lost sounds), and does it still refuse wrong languages and non-language?",
+ "defaults": {
+  "n_inscriptions": 600,
+  "n_reference_texts": 3000,
+  "restarts": 4,
+  "iters": 50000,
+  "null_runs": 19,
+  "decoy_runs": 19,
+  "infer_orthography": true,
+  "language": {
+   "syllable_shapes": {
+    "CV": 0.55,
+    "CVC": 0.3,
+    "V": 0.15
+   }
+  }
+ },
+ "pass_rules": {
+  "read": "verdict is not inconclusive, at least 80% of sound signs are read right (readings expanded through each side's sound changes; over-merging counts as wrong), and claimed signs are at least 95% right",
+  "no_claims": "no sign value is claimed and the verdict is not consistent"
+ },
+ "cases": [
+  {
+   "id": "P-alphabetic",
+   "group": "named convention",
+   "seed": 902000,
+   "script": {
+    "spelling": {
+     "kind": "alphabetic",
+     "sound_map": {},
+     "drop_before_consonant": null,
+     "final": "drop",
+     "geminate_once": false,
+     "drop_offglides": [],
+     "hiatus_glides": {}
+    }
+   },
+   "expect": "read"
+  },
+  {
+   "id": "P-abjad",
+   "group": "named convention",
+   "seed": 902001,
+   "script": {
+    "spelling": {
+     "kind": "abjad",
+     "sound_map": {},
+     "drop_before_consonant": null,
+     "final": "drop",
+     "geminate_once": false,
+     "drop_offglides": [],
+     "hiatus_glides": {}
+    }
+   },
+   "expect": "read"
+  },
+  {
+   "id": "P-syllabic_cv-drop",
+   "group": "named convention",
+   "seed": 902002,
+   "script": {
+    "spelling": {
+     "kind": "syllabic_cv",
+     "sound_map": {},
+     "drop_before_consonant": null,
+     "final": "drop",
+     "geminate_once": false,
+     "drop_offglides": [],
+     "hiatus_glides": {}
+    }
+   },
+   "expect": "read"
+  },
+  {
+   "id": "P-syllabic_cv-echo",
+   "group": "named convention",
+   "seed": 902003,
+   "script": {
+    "spelling": {
+     "kind": "syllabic_cv",
+     "sound_map": {},
+     "drop_before_consonant": [],
+     "final": "echo",
+     "geminate_once": false,
+     "drop_offglides": [],
+     "hiatus_glides": {}
+    }
+   },
+   "expect": "read"
+  },
+  {
+   "id": "F1-syllabic",
+   "group": "family draw",
+   "seed": 902004,
+   "script": {
+    "spelling": {
+     "kind": "syllabic_cv",
+     "sound_map": {
+      "j": "h",
+      "m": "w",
+      "n": "",
+      "p": "v"
+     },
+     "drop_before_consonant": [
+      "h",
+      "n",
+      "p",
+      "q",
+      "w"
+     ],
+     "final": "echo",
+     "geminate_once": false,
+     "drop_offglides": [
+      "a"
+     ],
+     "hiatus_glides": {}
+    }
+   },
+   "expect": "read"
+  },
+  {
+   "id": "F2-syllabic",
+   "group": "family draw",
+   "seed": 902005,
+   "script": {
+    "spelling": {
+     "kind": "syllabic_cv",
+     "sound_map": {
+      "b": "l",
+      "k": "",
+      "q": "x",
+      "y": "i"
+     },
+     "drop_before_consonant": [
+      "h",
+      "x"
+     ],
+     "final": "echo",
+     "geminate_once": true,
+     "drop_offglides": [
+      "i",
+      "y"
+     ],
+     "hiatus_glides": {
+      "y": "c"
+     }
+    }
+   },
+   "expect": "read"
+  },
+  {
+   "id": "F3-syllabic",
+   "group": "family draw",
+   "seed": 902006,
+   "script": {
+    "spelling": {
+     "kind": "syllabic_cv",
+     "sound_map": {
+      "a": "y",
+      "f": "h",
+      "s": "j"
+     },
+     "drop_before_consonant": [
+      "c",
+      "f",
+      "g",
+      "l",
+      "s",
+      "v"
+     ],
+     "final": "echo",
+     "geminate_once": true,
+     "drop_offglides": [],
+     "hiatus_glides": {}
+    }
+   },
+   "expect": "read"
+  },
+  {
+   "id": "F4-syllabic",
+   "group": "family draw",
+   "seed": 902007,
+   "script": {
+    "spelling": {
+     "kind": "syllabic_cv",
+     "sound_map": {
+      "v": ""
+     },
+     "drop_before_consonant": [
+      "c",
+      "g",
+      "h",
+      "l",
+      "m",
+      "n",
+      "z"
+     ],
+     "final": "drop",
+     "geminate_once": true,
+     "drop_offglides": [
+      "e",
+      "i",
+      "y"
+     ],
+     "hiatus_glides": {
+      "y": "c"
+     }
+    }
+   },
+   "expect": "read"
+  },
+  {
+   "id": "F5-syllabic",
+   "group": "family draw",
+   "seed": 902008,
+   "script": {
+    "spelling": {
+     "kind": "syllabic_cv",
+     "sound_map": {
+      "c": "j",
+      "m": "n",
+      "p": "g",
+      "v": ""
+     },
+     "drop_before_consonant": [
+      "c",
+      "m",
+      "n",
+      "p",
+      "s",
+      "t"
+     ],
+     "final": "echo",
+     "geminate_once": true,
+     "drop_offglides": [
+      "a"
+     ],
+     "hiatus_glides": {
+      "y": "v"
+     }
+    }
+   },
+   "expect": "read"
+  },
+  {
+   "id": "F6-syllabic",
+   "group": "family draw",
+   "seed": 902009,
+   "script": {
+    "spelling": {
+     "kind": "syllabic_cv",
+     "sound_map": {
+      "j": ""
+     },
+     "drop_before_consonant": [
+      "c",
+      "l",
+      "m",
+      "p",
+      "s",
+      "w"
+     ],
+     "final": "drop",
+     "geminate_once": false,
+     "drop_offglides": [],
+     "hiatus_glides": {}
+    }
+   },
+   "expect": "read"
+  },
+  {
+   "id": "F7-syllabic",
+   "group": "family draw",
+   "seed": 902010,
+   "script": {
+    "spelling": {
+     "kind": "syllabic_cv",
+     "sound_map": {
+      "l": "k"
+     },
+     "drop_before_consonant": [
+      "b",
+      "f",
+      "g",
+      "m",
+      "z"
+     ],
+     "final": "echo",
+     "geminate_once": false,
+     "drop_offglides": [
+      "i",
+      "y"
+     ],
+     "hiatus_glides": {}
+    }
+   },
+   "expect": "read"
+  },
+  {
+   "id": "F-alphabetic",
+   "group": "family draw",
+   "seed": 902011,
+   "script": {
+    "spelling": {
+     "kind": "alphabetic",
+     "sound_map": {
+      "c": "d",
+      "m": "t",
+      "n": "",
+      "r": "q"
+     },
+     "drop_before_consonant": null,
+     "final": "drop",
+     "geminate_once": false,
+     "drop_offglides": [],
+     "hiatus_glides": {}
+    }
+   },
+   "expect": "read"
+  },
+  {
+   "id": "F-abjad",
+   "group": "family draw",
+   "seed": 902012,
+   "script": {
+    "spelling": {
+     "kind": "abjad",
+     "sound_map": {
+      "h": "",
+      "n": "z"
+     },
+     "drop_before_consonant": null,
+     "final": "drop",
+     "geminate_once": false,
+     "drop_offglides": [],
+     "hiatus_glides": {}
+    }
+   },
+   "expect": "read"
+  },
+  {
+   "id": "N-unrelated-1",
+   "group": "negative",
+   "seed": 902013,
+   "reference": {
+    "unrelated": true
+   },
+   "script": {
+    "spelling": {
+     "kind": "syllabic_cv",
+     "sound_map": {
+      "w": "b"
+     },
+     "drop_before_consonant": [
+      "m",
+      "s",
+      "x"
+     ],
+     "final": "echo",
+     "geminate_once": true,
+     "drop_offglides": [
+      "o"
+     ],
+     "hiatus_glides": {}
+    }
+   },
+   "expect": "no_claims"
+  },
+  {
+   "id": "N-unrelated-2",
+   "group": "negative",
+   "seed": 902014,
+   "reference": {
+    "unrelated": true
+   },
+   "script": {
+    "spelling": {
+     "kind": "syllabic_cv",
+     "sound_map": {
+      "h": "",
+      "p": "s"
+     },
+     "drop_before_consonant": [
+      "d",
+      "h",
+      "j",
+      "n",
+      "p",
+      "s",
+      "t",
+      "w"
+     ],
+     "final": "echo",
+     "geminate_once": true,
+     "drop_offglides": [
+      "y"
+     ],
+     "hiatus_glides": {}
+    }
+   },
+   "expect": "no_claims"
+  },
+  {
+   "id": "N-unrelated-3-large",
+   "group": "negative",
+   "seed": 902015,
+   "reference": {
+    "unrelated": true
+   },
+   "script": {
+    "spelling": {
+     "kind": "syllabic_cv",
+     "sound_map": {
+      "f": "",
+      "j": "d",
+      "n": "s"
+     },
+     "drop_before_consonant": [
+      "b",
+      "d",
+      "f",
+      "m",
+      "s",
+      "t"
+     ],
+     "final": "drop",
+     "geminate_once": true,
+     "drop_offglides": [
+      "i",
+      "y"
+     ],
+     "hiatus_glides": {
+      "u": "j"
+     }
+    }
+   },
+   "expect": "no_claims",
+   "overrides": {
+    "n_inscriptions": 2000
+   }
+  },
+  {
+   "id": "N-control-iid_powerlaw",
+   "group": "negative",
+   "seed": 902016,
+   "control": "iid_powerlaw",
+   "script": {
+    "orthography": "syllabic_cv"
+   },
+   "expect": "no_claims"
+  },
+  {
+   "id": "N-control-chain_random",
+   "group": "negative",
+   "seed": 902017,
+   "control": "chain_random",
+   "script": {
+    "orthography": "syllabic_cv"
+   },
+   "expect": "no_claims"
+  },
+  {
+   "id": "N-control-slots",
+   "group": "negative",
+   "seed": 902018,
+   "control": "slots",
+   "script": {
+    "orthography": "syllabic_cv"
+   },
+   "expect": "no_claims"
+  },
+  {
+   "id": "N-word-signs",
+   "group": "negative",
+   "seed": 902019,
+   "script": {
+    "orthography": "logographic"
+   },
+   "expect": "no_claims"
+  }
+ ]
+}

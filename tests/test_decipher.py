@@ -117,10 +117,12 @@ def test_close_relative_accepted_unrelated_rejected(tmp_path):
 
 
 def test_spelling_convention_inferred_when_withheld(tmp_path):
+    # Tests the choice among named conventions; the family search on top is tested in
+    # test_spelling_family.py and on the frozen sets.
     # The convention is withheld; the solver gets phonemes and must pick it by held-out fit.
     rec = run_experiment(ExperimentConfig(seed=1, n_inscriptions=400, n_reference_texts=2000, restarts=2,
                                           iters=20000, null_runs=4, decoy_runs=4, infer_orthography=True,
-                                          script={"orthography": "abjad"}), tmp_path)
+                                          spelling_search=False, script={"orthography": "abjad"}), tmp_path)
     inf = rec["metrics"]["orthography_inference"]
     assert inf["true"] == "abjad" and inf["chosen"] == "abjad" and inf["determined"]
     assert not (tmp_path / "solver_input" / "reference_text.json").exists()
@@ -131,7 +133,7 @@ def test_none_of_these_spellings_for_non_language(tmp_path):
     # A non-linguistic control fits no spelling: every convention must fail the screen, cheaply.
     rec = run_experiment(ExperimentConfig(seed=2, n_inscriptions=200, n_reference_texts=1000, restarts=2,
                                           iters=8000, null_runs=19, decoy_runs=19, infer_orthography=True,
-                                          control="slots"), tmp_path)
+                                          spelling_search=False, control="slots"), tmp_path)
     inf = rec["solver"]["orthography_inference"]
     assert inf["none_of_these"] and inf["chosen_hypothesis"] == "none"
     assert all(not v["passed"] for v in inf["decoy_screen"].values())

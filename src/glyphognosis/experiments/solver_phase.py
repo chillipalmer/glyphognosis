@@ -17,6 +17,8 @@ import numpy as np
 from ..corpus.io import load_corpus
 from ..decipher.lm import NgramLM
 from ..decipher.substitution import CipherText, SubstitutionSolver, converged, sign_margins, stability, to_hypothesis
+from ..decipher.spelling_search import refine_spelling
+from ..spelling import Spelling, spell_texts
 from ..stats.baselines import surrogate
 
 
@@ -357,7 +359,8 @@ def infer_orthography(solver_dir: Path, dev: CipherText, val: CipherText, params
     else:
         summary["none_of_these"] = None  # too few decoys to screen
     use = chosen or best
-    return use["ref"], use["res"], use["lm"], use["unit_freq"], summary, use.get("screen")
+    starts = {r["hypothesis"]: r["res"]["solver"].key_dict(r["res"]["best_key"]) for r in rows}
+    return use["ref"], use["res"], use["lm"], use["unit_freq"], summary, use.get("screen"), starts
 
 
 def run(solver_dir: Path, out_dir: Path) -> dict[str, Any]:
@@ -368,10 +371,35 @@ def run(solver_dir: Path, out_dir: Path) -> dict[str, Any]:
     dev = CipherText.from_corpus(dev_c, use_dividers=dividers)
     val = CipherText.from_corpus(val_c, use_dividers=dividers)
     seed = params["seed"]
-    ortho_inference, screened = None, None
+    ortho_inference, screened, spelling, search = None, None, None, None
     if params.get("orthography") == "infer":
-        ref, main, lm, unit_freq, ortho_inference, screened = infer_orthography(solver_dir, dev, val, params, seed)
+        ref, main, lm, unit_freq, ortho_inference, screened, starts = infer_orthography(
+            solver_dir, dev, val, params, seed)
         params = dict(params, orthography=ortho_inference["chosen"] or ortho_inference["totals_best_kind"])
+        base = ortho_inference["chosen_hypothesis"]
+        if base == "none":
+            base = max(ortho_inference["totals"], key=ortho_inference["totals"].get)
+        spelling = Spelling.preset(base)
+        if params.get("spelling_search", False):
+            # Refine within the general spelling family from every named convention, judged on dev
+            # only (val stays for the evidence tests); keep the result that predicts best.
+            data = json.loads((solver_dir / "reference_phonemes.json").read_text())
+            runs = [refine_spelling(Spelling.preset(h), kv, dev, data["texts"], data["vowels"], params, seed)
+                    for h, kv in starts.items()]
+            search = max(runs, key=lambda x: x["final_score"])
+            search["all_starts"] = [{"start": x["start"].name(), "result": x["spelling"].name(),
+                                     "held_out_score": x["final_score"]} for x in runs]
+            if search["spelling"] != spelling:
+                spelling = search["spelling"]
+                ref = spell_texts(data["texts"], spelling, set(data["vowels"]).__contains__)
+                ref_units = _reference_units(ref, dividers)
+                lm = NgramLM(ref_units, order=params["lm_order"])
+                unit_freq = Counter(u for t in ref_units for u in t)
+                main = fit_and_score(dev, val, lm, unit_freq, params, seed)
+                screened = None  # the evidence tests are run again, in full, for the refined spelling
+                ortho_inference["none_of_these_before_search"] = ortho_inference.get("none_of_these")
+                ortho_inference["none_of_these"] = None  # decided by the evidence tests on the refined spelling
+                params = dict(params, orthography=spelling.kind)
     else:
         ref = json.loads((solver_dir / "reference_text.json").read_text())
         ref_units = _reference_units(ref, dividers)
@@ -515,6 +543,11 @@ def run(solver_dir: Path, out_dir: Path) -> dict[str, Any]:
         "reading_adds_information": adds_info,
         "reading_test": reading_test,
         "orthography_inference": ortho_inference,
+        "spelling": spelling.to_dict() if spelling is not None else None,
+        "spelling_name": spelling.name() if spelling is not None else None,
+        "spelling_search": None if search is None else {
+            "start": search["start"].name(), "result": search["spelling"].name(), "rounds": search["rounds"],
+            "all_starts": search["all_starts"], "definition": search["definition"]},
         "decoys": {"val_ll_per_event": decoy_vals, "p_value": p_decoy, "language_test": language_test,
                    "kind": "pseudo-languages: candidate's units, pair-level sound patterns, word frequencies and "
                            "word order, with every word replaced by an invented one"},

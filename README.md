@@ -9,7 +9,7 @@ held-out evidence, and say plainly when the evidence is not enough.
 
 ## Status
 
-Version 0.9. What works today:
+Version 0.10. What works today:
 
 - **Corpus layer**: a universal inscription schema (nested segments, explicit
   reading orders, damaged/missing/uncertain signs, alternatives, spatial boxes,
@@ -33,13 +33,17 @@ Version 0.9. What works today:
   logographic or not language at all, with calibrated probabilities and an
   *undetermined* answer when unsure. With a candidate language, the solver can
   also choose the spelling convention itself (`--infer-orthography`), or
-  answer that none of the conventions it knows fits. A mixed "cluster"
-  spelling (some closing consonants dropped, others written with the next
-  vowel) can be given for early syllabaries.
+  answer that none of the conventions it knows fits. Since 0.10 a spelling is
+  a point in one general family (sound mergers and losses, which consonants
+  are written before a consonant, final and doubled consonants, vowel
+  sequences, glides), and the solver infers that point from the cipher; no
+  setting is written for any particular script.
   Both are trained and tested on synthetic scripts only; see
   [docs/BENCHMARKS.md](docs/BENCHMARKS.md) for where they fail.
 
 Historical corpora are not included. See [docs/ROADMAP.md](docs/ROADMAP.md).
+Results count only on held-out cases, frozen before the change they judge:
+see [docs/EVALUATION.md](docs/EVALUATION.md) and [docs/AUDIT.md](docs/AUDIT.md).
 
 ## Install
 
