@@ -101,6 +101,42 @@ Development checks (seeds 100 to 106, never frozen) were used to set the
 search budget: in one of five the search ran out of changes at 8, which was
 raised to 12 before the frozen run.
 
+### Held-out real corpus: the archaic syllabary (local data, neutral labels)
+
+Manifest `real-heldout-v1` (hash registered before the change): the whole
+corpus (5,226 texts, 73 sound signs; word signs, numerals and unread signs set
+aside before blinding), about 315,000 words of classical-period prose as the
+reference (phonemes; two reading options describing the reference's own
+pronunciation, fixed in advance), spelling inferred, 6 restarts, 19 null runs,
+19 decoys. Run once on each version.
+
+| version | spelling chosen | verdict | p null / p decoy | reading weight | signs claimed | right |
+|---|---|---|---|---|---|---|
+| 0.9.0 | consonant-only | partial (restarts disagree) | 0.05 / 0.05 | 0.16 to 0.17 | 39 | **0** |
+| 0.10.0 | alphabetic with 11 sound changes (four vowels and three consonants lost, four mergers): 9 units left | **consistent** | 0.05 / 0.05 | 0.20 | 39 | **0** |
+
+**Both versions fail this test, and 0.10.0 fails worse.** Neither finds the
+syllabic spelling, and both claim 39 sign values that are all wrong; 0.10.0
+also calls the result consistent. Two causes, both general and both open:
+
+1. **The spelling search can collapse the reference.** From every starting
+   convention it merged or dropped sounds until a handful of units remained
+   (9 from the alphabetic start). With 73 signs and few units, many readings
+   fit equally well, and the held-out likelihood still rose. This is the same
+   failure as the plain-syllabary regression in the synthetic set, at a larger
+   scale. Each change is tested against the current spelling, but nothing
+   tests a long chain of changes as a whole, or against the evidence it needs
+   to name every merger.
+2. **The evidence tests do not catch it.** The decoy languages are built from
+   the reference *after* it is respelled, so a collapsed reference gives
+   equally collapsed decoys, and the candidate still beats them. And since
+   0.8.0 a *partial* verdict from disagreeing restarts keeps sign claims; the
+   0.9.0 run claimed 39 wrong values that way.
+
+The synthetic held-out set did not show either problem at this strength (16
+of 17), which is why a real held-out test matters. Fixes must be designed on
+development cases and judged on new frozen sets, not on this corpus.
+
 ## Summary
 
 | Situation | Runs | Verdicts | Sign claims |
