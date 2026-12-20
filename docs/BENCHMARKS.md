@@ -36,7 +36,146 @@ language and the right script type.
    up); each sign is claimed only if its value beats every alternative by
    3 nats on held-out text.
 
-## How much text each script family needs (text-requirements-v1)
+## Word-signs (0.11): text requirements after the change
+
+```bash
+python benchmarks/requirements.py run text-requirements-v1 out/req-0.11 --stages read related controls
+```
+
+0.11 lets a sign be read as a *word-sign* (a whole word, no sound value),
+for every script and spelling hypothesis (ARCHITECTURE.md, "Word-signs"),
+and changes three gates in general ways: held-out units read entirely as
+word-signs are left out of the reading test, restart agreement is weighted by
+tokens, and the null fits one surrogate of dev and val together. All of it
+was designed on development cases only (seeds below 900000, never frozen).
+The frozen held-out set `text-requirements-v1` (SHA-256 `fe6910c4a050...`),
+drawn and run once on 0.10.1 before this work (next section), was then run
+once on 0.11 for the three reading stages: 161 runs (8 of them controls), 57 not run under its
+stopping rule, no crashes. The type stage was not rerun: the classifier did
+not change. Pass rules are the frozen ones; the word-sign table is reported
+in addition and is not part of them. Every case is in `rows.jsonl`.
+
+Set `text-requirements-v1`, code 7f5d473 (0.11.0):
+
+#### Reading with the right language, spelling withheld
+
+Cell: seeds passing the *read* rule; then median share of sound signs read right, and claimed signs (share right). '-' = not run, every seed passed at two smaller sizes.
+
+| family | 250 | 500 | 1,000 | 2,000 | 4,000 | 8,000 | 16,000 | needs |
+|---|---|---|---|---|---|---|---|---|
+| syllabic | 3/3; 0.93; 21 (1.00) | 0/3; 0.74; 26 (0.81) | 3/3; 0.96; 69 (1.00) | 3/3; 1.00; 73 (1.00) | - | - | - | 1,000 |
+| logosyllabic | 1/3; 0.67; 2 (1.00) | 3/3; 0.91; 15 (1.00) | 3/3; 1.00; 109 (1.00) | - | - | - | - | 500 |
+| logosyllabic_large | 0/3; 0.00; 0 (n/a) | 0/3; 0.17; 0 (n/a) | 0/3; 0.62; 0 (n/a) | 3/3; 0.94; 122 (1.00) | 2/3; 0.83; 48 (1.00) | 2/3; 0.83; 127 (1.00) | 2/3; 0.91; 215 (1.00) | not reached |
+| logosyllabic_large_short | 0/3; 0.14; 0 (n/a) | 0/3; 0.00; 0 (n/a) | 0/3; 0.71; 0 (n/a) | 1/3; 0.87; 0 (n/a) | 1/3; 0.67; 33 (1.00) | 0/3; 0.61; 0 (n/a) | 2/3; 0.98; 85 (1.00) | not reached |
+| alphabetic | 3/3; 1.00; 41 (1.00) | 3/3; 1.00; 40 (1.00) | - | - | - | - | - | 250 |
+| consonantal | 3/3; 1.00; 35 (1.00) | 2/3; 1.00; 25 (1.00) | 3/3; 1.00; 35 (1.00) | 3/3; 1.00; 44 (1.00) | - | - | - | 1,000 |
+
+*needs*: smallest size from which every seed passes at that size and every larger one.
+
+#### Reading with a close relative (divergence 0.3), spelling withheld
+
+Cell: seeds passing the *read* rule; then median share of sound signs read right, and claimed signs (share right). '-' = not run, every seed passed at two smaller sizes.
+
+| family | 250 | 500 | 1,000 | 2,000 | 4,000 | 8,000 | 16,000 | needs |
+|---|---|---|---|---|---|---|---|---|
+| syllabic | 0/2; 0.14; 0 (n/a) | 0/2; 0.28; 0 (n/a) | 0/2; 0.56; 30 (0.87) | 1/2; 0.44; 32 (1.00) | 2/2; 0.88; 41 (1.00) | 2/2; 0.96; 98 (0.98) | - | 4,000 |
+| logosyllabic | 0/2; 0.00; 0 (n/a) | 0/2; 0.30; 0 (n/a) | 0/2; 0.57; 24 (1.00) | 1/2; 0.93; 88 (0.95) | 1/2; 0.70; 62 (0.97) | 2/2; 0.89; 61 (0.98) | 1/2; 0.74; 70 (1.00) | not reached |
+| logosyllabic_large | 0/2; 0.01; 0 (n/a) | 0/2; 0.01; 0 (n/a) | 0/2; 0.56; 16 (1.00) | 1/2; 0.81; 31 (1.00) | 1/2; 0.61; 21 (0.81) | 2/2; 0.91; 55 (1.00) | 1/2; 0.87; 79 (0.96) | not reached |
+| logosyllabic_large_short | 0/2; 0.12; 0 (n/a) | 0/2; 0.06; 0 (n/a) | 0/2; 0.23; 0 (n/a) | 0/2; 0.07; 0 (n/a) | 0/2; 0.00; 0 (n/a) | 0/2; 0.00; 0 (n/a) | 0/2; 0.00; 0 (n/a) | not reached |
+| alphabetic | 2/2; 0.96; 14 (1.00) | 2/2; 0.93; 22 (1.00) | - | - | - | - | - | 250 |
+| consonantal | 2/2; 0.93; 0 (n/a) | 1/2; 0.75; 11 (1.00) | 1/2; 0.86; 9 (1.00) | 2/2; 1.00; 28 (1.00) | 1/2; 0.97; 17 (0.94) | 2/2; 1.00; 26 (1.00) | 2/2; 1.00; 0 (n/a) | 8,000 |
+
+*needs*: smallest size from which every seed passes at that size and every larger one.
+
+#### Word-signs (reported since 0.11; not part of the frozen pass rule)
+
+Summed over the runs of each family. *read as word-sign*: true word-signs given the value word-sign; *false sound claims*: true word-signs given a sound value and claimed (a wrong claim that the reading accuracy, over sound signs only, does not count); *sound signs taken for word-signs*: true sound signs given the value word-sign (claimed).
+
+| stage | family | runs | true word-signs | read as word-sign | claimed as word-sign | false sound claims | sound signs taken for word-signs (claimed) |
+|---|---|---|---|---|---|---|---|
+| read | syllabic | 12 | 0 | 0 | 0 | 0 | 3 (1) |
+| read | logosyllabic | 9 | 378 | 348 | 14 | 0 | 6 (0) |
+| read | logosyllabic_large | 21 | 3764 | 2505 | 197 | 1 | 4 (0) |
+| read | logosyllabic_large_short | 21 | 3496 | 1557 | 25 | 0 | 3 (0) |
+| read | alphabetic | 6 | 0 | 0 | 0 | 0 | 0 (0) |
+| read | consonantal | 12 | 0 | 0 | 0 | 0 | 0 (0) |
+| related | syllabic | 12 | 0 | 0 | 0 | 0 | 3 (0) |
+| related | logosyllabic | 14 | 818 | 619 | 43 | 0 | 6 (0) |
+| related | logosyllabic_large | 14 | 2423 | 1584 | 49 | 0 | 4 (0) |
+| related | logosyllabic_large_short | 14 | 2194 | 890 | 0 | 0 | 5 (0) |
+| related | alphabetic | 4 | 0 | 0 | 0 | 0 | 0 (0) |
+| related | consonantal | 14 | 0 | 0 | 0 | 0 | 0 (0) |
+
+#### Controls (must claim nothing)
+
+| case | tokens | signs | verdict | signs claimed | passed |
+|---|---|---|---|---|---|
+| control_chain_random | 2,000 | 309 | inconclusive | 0 | yes |
+| control_chain_random | 16,000 | 331 | inconclusive | 0 | yes |
+| control_iid_powerlaw | 2,000 | 290 | inconclusive | 0 | yes |
+| control_iid_powerlaw | 16,000 | 344 | inconclusive | 0 | yes |
+| control_slots | 2,000 | 280 | inconclusive | 0 | yes |
+| control_slots | 16,000 | 330 | inconclusive | 0 | yes |
+| wrong_language | 2,000 | 317 | inconclusive | 0 | yes |
+| wrong_language | 16,000 | 308 | partial | 0 | yes |
+
+### Before and after, same frozen cases
+
+Seeds passing, summed over the sizes of each family (0.10.1 from the next
+section; "needs" as defined above).
+
+| family | right language, 0.10.1 | right language, 0.11 | needs, 0.10.1 / 0.11 | close relative, 0.10.1 | close relative, 0.11 | needs, 0.10.1 / 0.11 |
+|---|---|---|---|---|---|---|
+| syllabic | 13/18 (+3 not run) | 9/12 (+9 not run) | 4,000 / 1,000 | 5/14 | 5/12 (+2 not run) | not reached / 4,000 |
+| logosyllabic | 8/9 (+12 not run) | 7/9 (+12 not run) | 500 / 500 | 6/14 | 5/14 | not reached / not reached |
+| logosyllabic_large | 4/21 | **9/21** | not reached / not reached | 3/14 | **5/14** | not reached / not reached |
+| logosyllabic_large_short | 3/21 | 4/21 | not reached / not reached | 0/14 | 0/14 | not reached / not reached |
+| alphabetic | 6/6 | 6/6 | 250 / 250 | 4/4 | 4/4 | 250 / 250 |
+| consonantal | 11/12 | 11/12 | 1,000 / 1,000 | 11/14 | 11/14 | 8,000 / 8,000 |
+
+### What the numbers say
+
+- **Large logo-syllabic scripts are now read, and claimed, from about 2,000
+  tokens** with the right language: every seed passes at 2,000 and two of
+  three at 4,000, 8,000 and 16,000; 16 of the 70 runs of the two large
+  families claim sign values (0.10.1: none), 832 claims in all, with 2,505 of
+  3,764 word-signs read as word-signs (right language). The "needs" column
+  stays *not reached* because one seed fails at each size above 2,000: two
+  of those runs stop at *partial* because fewer than two restarts reach the
+  best score (a search limit; the reading is 64% and 71% right), and one is
+  read only 54% right but claims 16 sound signs, all right.
+- **The short-text profile without dividers is still not read.** In 31 of 35
+  runs the spelling screen answers "none of these": spelled as a syllabary
+  the language beats its decoys but the fit does not beat the null, or the
+  reverse. With one to three words per text and no dividers the model of
+  word-signs has little to go on: a word-sign's neighbours are unknown words.
+  With a close relative no seed passes at any size. Only 2 of 3 seeds pass
+  even at 16,000 tokens with the right language.
+- **Claims stay reliable**: 1,647 of 1,670 claimed sound signs are right
+  (98.6%; 0.10.1: 959 of 979, 98%). Seven runs claim below the 95% bar: three
+  plain syllabic, one consonantal, two small and one large logo-syllabic, all
+  but one with a close relative; the worst is 69% (a plain syllabary at 500
+  tokens) and, among logo-syllabic runs, 81% (21 signs, close relative,
+  4,000 tokens). One true word-sign was given a sound value and claimed (out
+  of 13,073 word-signs over all runs); no sound sign was claimed as a
+  word-sign except one, in a plain syllabary.
+- **Controls**: all eight claim nothing; seven end *inconclusive* and the
+  wrong language at 16,000 tokens ends *partial* (0.10.1: three of eight
+  *partial*). On development cases the old per-half null let all three kinds
+  of non-language control beat it once word-signs were allowed; with the
+  pooled null they end *inconclusive*.
+- **Side effects on sound scripts**: the plain syllabary is read from 1,000
+  tokens instead of 4,000, and from 4,000 with a close relative (0.10.1: not
+  reached), but one size (500) now fails all three seeds, one of them with
+  16 claims at 69%. Alphabetic and consonantal scripts are unchanged.
+- **Cost**: about 4.5 hours on 4 cores for the three reading stages.
+
+So the decoder is no longer the bottleneck for large logo-syllabic scripts
+with word dividers: about 2,000 tokens is where reading starts, as for
+recognising them. For very short texts without dividers it still is, and
+more text alone does not fix it (16,000 tokens: 2 of 3).
+
+## How much text each script family needs (text-requirements-v1) (0.10.1)
 
 ```bash
 python benchmarks/requirements.py run text-requirements-v1 out/req   # about 6 hours on 4 cores
@@ -999,10 +1138,13 @@ right), not the convention choice.
    not been tested with damage, and nothing has been checked on a real corpus.
    Only four spelling conventions are tried (a fifth, the mixed cluster rule,
    can be given but is not inferred).
-5. **Word-signs block reading.** Scripts with a few hundred word-signs next
-   to a syllabary are not read at any size measured (up to about 20,000
-   tokens), and no sign is claimed: the spelling inference is pulled away from
-   the syllabic spelling and the reading test rejects readings that are 90%
-   right (section "How much text each script family needs").
+5. **Word-signs.** Since 0.11 a sign may be read as a word-sign, and scripts
+   with a few hundred word-signs and word dividers are read and claimed from
+   about 2,000 tokens (section "Word-signs (0.11)"). Still open: which word a
+   word-sign writes is not inferred; very short texts without dividers are not
+   read at any size measured; one seed in three fails above 2,000 tokens,
+   mostly because the search does not converge; decoys can be beaten by an
+   unrelated language with similar word structure, leaving the reading test as
+   the last gate in such cases.
 6. **Cost.** Each run now fits the reading 1 + 19 + 19 times; a syllabic run
    takes about 10 minutes on one core.

@@ -215,7 +215,7 @@ they transfer to real corpora.
 | Verdict | Condition |
 |---|---|
 | inconclusive | held-out fit does not beat the surrogate null at alpha (or too few null runs to reach alpha), **or** the reference language does not fit held-out text better than its decoy languages at alpha |
-| partial | beats the null and the decoys, but the reading adds no information to a model of the signs alone (cross-fitted mixture gain not above zero, or mixture weight below 0.1), or fewer than two restarts reached the best score after the adaptive extra restarts (both: all sign values withheld), or equally good restarts disagree |
+| partial | beats the null and the decoys, but the reading adds no information to a model of the signs alone (cross-fitted mixture gain not above zero, or mixture weight below 0.1), or fewer than two restarts reached the best score after the adaptive extra restarts, or equally good restarts disagree on signs covering more than 20% of the text (since 0.11 weighted by tokens); in every case all sign values are withheld |
 | consistent | beats the null and equally good restarts agree |
 
 Any verdict other than inconclusive also lists underdetermined signs: those
@@ -238,6 +238,57 @@ a many-to-one key can map every sign onto the two or three units whose strings
 the language model finds most predictable, and outscore the true key; the
 first sweep found exactly this. Held-out scores and margins always use
 probabilities fitted on dev only.
+
+### Word-signs (0.11)
+
+A sign may also be given the value *word-sign*: it writes a word (or part of
+one) as a whole and has no sound value. Nothing is assumed about which words
+are written so, how many word-signs there are, or how often they are used;
+the option is open to every script and every spelling hypothesis, and to the
+null and decoy fits as well. The cipher is then scored as a mixture:
+
+- each event (sign token or boundary) is a word-sign with probability pi,
+  otherwise a sound unit or boundary predicted by the language model;
+- which word-sign it is: the share of word-sign tokens written with that sign
+  (the channel term, as for sound units);
+- a word-sign ends the stretch of sound units before it, which pays the
+  language model's probability of a word end there, so a word-sign inside a
+  run of sounds is not free; the next stretch starts as from a word start.
+  Without word dividers the model of whole texts does not know word edges, so
+  these two edges are scored by a model of single words of the same reference;
+- after a word-sign the word ends with probability q, otherwise it goes on.
+
+pi and q are maximum-likelihood estimates on dev (smoothed on val), so a key
+without word-signs scores exactly as before. q matters: with the word end
+after a word-sign free, reading *every* sign as a word-sign (a model of sign
+frequencies alone) fitted scrambled copies of the cipher as well as real text,
+and real logo-syllabic corpora failed the null.
+
+Two gates changed with it, both general:
+
+- The reading test leaves out held-out units whose every sign is read as a
+  word-sign: there the reading says nothing about sounds, and both models only
+  differ in how they model sign frequencies. The choice depends on the key
+  (fitted on dev), not on how either model predicts the unit.
+- Restart agreement is weighted by tokens: the share of the text whose reading
+  equally good restarts agree on. A script with a few hundred rare word-signs,
+  each seen once or twice, otherwise never passed, however stable the reading
+  of its text. Per-sign margins still guard every claim.
+
+A word-sign claim says only "this sign has no sound value"; which word it
+writes is not inferred. The evaluator counts word-signs given a sound value
+and claimed as wrong claims, separately from the reading accuracy (which
+covers sound signs only).
+
+### Null surrogates (0.11)
+
+The null fits one surrogate of the whole cipher (dev and val together) and
+cuts it back into dev and val, so that the two halves share one distribution
+as the real ones do. Before 0.11 each half had its own surrogate, fitted on
+that half alone; on corpora with a few hundred signs the val surrogate then
+followed its own sparse chain, which a key fitted on dev predicts badly, and
+non-language controls beat their null (development cases; set
+`null_pooled: false` for the old behaviour).
 
 ## Hypothesis schema
 
@@ -299,7 +350,9 @@ needed tightening.
 8. **Polyvalence, logograms and determinatives** cannot be fitted by a
    one-value-per-sign key. They need a mixture model (sign emits one of
    several values, or a whole word) with an explicit complexity penalty.
-   Until then such signs show up as underdetermined or contradicted.
+   Since 0.11 a sign may be read as a word-sign (no sound value; see "Word-signs"),
+   but which word it writes is not inferred, and polyvalence and determinatives
+   still show up as underdetermined or contradicted.
 9. **Multiple comparisons across hypotheses.** Many keys, many languages and
    many statistics mean many implicit tests. Held-out evaluation, a pre-set
    alpha and the untouched test split are the defences; the test split should

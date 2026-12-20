@@ -28,9 +28,22 @@ def _reference_units(ref: list[list[list[str]]], dividers: bool) -> list[list[st
     return [[u for w in t for u in w] for t in ref]
 
 
+def reference_lm(ref: list[list[list[str]]], params: dict, vocab: list[str] | None = None) -> NgramLM:
+    """Language model of the reference (texts -> words -> units) as the cipher is divided.
+
+    With word-signs and no word dividers, the model of whole texts also carries a model
+    of single words over the same units (``word_lm``), which scores the word edges
+    around a word-sign (see ``word_sign_table``).
+    """
+    lm = NgramLM(_reference_units(ref, params["use_dividers"]), order=params["lm_order"], vocab=vocab)
+    if params.get("word_signs") and not params["use_dividers"]:
+        lm.word_lm = NgramLM(_reference_units(ref, True), order=params["lm_order"], vocab=lm.units)
+    return lm
+
+
 def fit_and_score(dev: CipherText, val: CipherText, lm: NgramLM, unit_freq: dict[str, int], params: dict,
                   seed: int) -> dict[str, Any]:
-    solver = SubstitutionSolver(lm, dev.signs(), seed=seed)
+    solver = SubstitutionSolver(lm, dev.signs(), seed=seed, word_signs=params.get("word_signs", False))
     results = solver.solve(dev, restarts=params["restarts"], iters=params["iters"],
                            t_start=params["t_start"], t_end=params["t_end"], unit_freq=unit_freq)
     nt_dev, nt_val = solver.table_for(dev), solver.table_for(val)
@@ -142,11 +155,11 @@ def decoy_test(dev: CipherText, val: CipherText, ref: list[list[list[str]]], lm:
             # so a spelling that merges away the language's distinctions gives its decoys the same
             # chance (built from already-respelled units, a collapsed spelling had weak decoys).
             dph = decoy_reference(phonemes, seed * 7919 + j)
-            dref = _reference_units(spell_texts(dph, spelling, set(vowels or []).__contains__),
-                                    params["use_dividers"])
+            dtexts = spell_texts(dph, spelling, set(vowels or []).__contains__)
         else:
-            dref = _reference_units(decoy_reference(ref, seed * 7919 + j), params["use_dividers"])
-        dlm = NgramLM(dref, order=params["lm_order"], vocab=lm.units)
+            dtexts = decoy_reference(ref, seed * 7919 + j)
+        dref = _reference_units(dtexts, params["use_dividers"])
+        dlm = reference_lm(dtexts, params, vocab=lm.units)
         dfreq = Counter(u for t in dref for u in t)
         nparams = dict(params, restarts=max(2, params["restarts"] // 2), max_restarts=0)  # no adaptive search for comparison fits
         r = fit_and_score(dev, val, dlm, dfreq, nparams, seed + 2000 + j)
@@ -169,8 +182,17 @@ def null_test(dev: CipherText, val: CipherText, lm: NgramLM, unit_freq: dict[str
     k = 0
     for j in range(n):
         rng = random.Random(f"{seed}-null-{j}")
-        sd = CipherText(units=surrogate(dev.units, null_kind, rng))
-        sv = CipherText(units=surrogate(val.units, null_kind, rng))
+        if params.get("null_pooled", True):
+            # Since 0.11: one surrogate of the whole cipher, cut back into dev and val, so the
+            # two halves share one distribution as the real dev and val do. Fitted on each half
+            # separately (before 0.11), the val surrogate followed its own, sparser chain, which
+            # a key fitted on dev predicts worse: the null was easier to beat than it should be
+            # (seen on non-language controls with a few hundred signs).
+            both = surrogate(list(dev.units) + list(val.units), null_kind, rng)
+            sd, sv = CipherText(units=both[: len(dev.units)]), CipherText(units=both[len(dev.units):])
+        else:
+            sd = CipherText(units=surrogate(dev.units, null_kind, rng))
+            sv = CipherText(units=surrogate(val.units, null_kind, rng))
         nparams = dict(params, restarts=max(2, params["restarts"] // 2), max_restarts=0)  # no adaptive search for comparison fits
         r = fit_and_score(sd, sv, lm, unit_freq, nparams, seed + 1000 + j)
         vals.append(r["scores"]["val_ll_per_event"])
@@ -180,6 +202,21 @@ def null_test(dev: CipherText, val: CipherText, lm: NgramLM, unit_freq: dict[str
     complete = len(vals) == n
     p = (k + 1) / (n + 1)
     return {"values": vals, "p": p, "complete": complete, "passed": complete and p <= alpha and n > 0}
+
+
+def _reading_units(solver: SubstitutionSolver, key: np.ndarray, val: CipherText) -> list:
+    """Held-out units on which the reading says something about sounds.
+
+    A unit (word, or text without dividers) whose every sign the key reads as a
+    word-sign gets no sound reading: the reading and the signs-only model then differ
+    only in how they model sign frequencies, which says nothing about the reading.
+    Such units are left out of the reading tests (since 0.11). The choice depends on
+    the key, fitted on dev, not on how well either model predicts the held-out unit.
+    """
+    if not solver.word_signs:
+        return list(val.units)
+    is_w = {s for i, s in enumerate(solver.signs) if key[i] == solver.W}
+    return [u for u in val.units if any(x is not None and x not in is_w for x in u)]
 
 
 def unknown_language_comparison(solver: SubstitutionSolver, key: np.ndarray, dev: CipherText, val: CipherText,
@@ -199,7 +236,7 @@ def unknown_language_comparison(solver: SubstitutionSolver, key: np.ndarray, dev
     ident = SubstitutionSolver(sign_lm, solver.signs, channel=False)
     ident_key = ident.key_array({s: s for s in solver.signs})
     diffs, events = [], []
-    for u in val.units:
+    for u in _reading_units(solver, key, val):
         ct = CipherText(units=[u])
         nt_l, nt_u = solver.table_for(ct), ident.table_for(ct)
         if not nt_l.events:
@@ -241,7 +278,7 @@ def reading_adds_information(solver: SubstitutionSolver, key: np.ndarray, dev: C
     ident = SubstitutionSolver(sign_lm, solver.signs, channel=False)
     ident_key = ident.key_array({x: x for x in solver.signs})
     a, b, ev = [], [], []
-    for u in val.units:
+    for u in _reading_units(solver, key, val):
         ct = CipherText(units=[u])
         nt_l, nt_u = solver.table_for(ct), ident.table_for(ct)
         if not nt_l.events:
@@ -311,7 +348,7 @@ def infer_orthography(solver_dir: Path, dev: CipherText, val: CipherText, params
         kind, _, coda = hyp.partition("/")
         ref = [[to_units(w, kind, is_vowel, coda=coda or "drop") for w in t] for t in data["texts"]]
         ref_units = _reference_units(ref, params["use_dividers"])
-        lm = NgramLM(ref_units, order=params["lm_order"])
+        lm = reference_lm(ref, params)
         unit_freq = Counter(u for t in ref_units for u in t)
         res = fit_and_score(dev, val, lm, unit_freq, dict(params, orthography=kind), seed)
         scores = per_unit_scores(res["solver"], res["best_key"], val)
@@ -403,7 +440,7 @@ def run(solver_dir: Path, out_dir: Path) -> dict[str, Any]:
                 spelling = search["spelling"]
                 ref = spell_texts(data["texts"], spelling, set(data["vowels"]).__contains__)
                 ref_units = _reference_units(ref, dividers)
-                lm = NgramLM(ref_units, order=params["lm_order"])
+                lm = reference_lm(ref, params)
                 unit_freq = Counter(u for t in ref_units for u in t)
                 main = fit_and_score(dev, val, lm, unit_freq, params, seed)
                 screened = None  # the evidence tests are run again, in full, for the refined spelling
@@ -413,7 +450,7 @@ def run(solver_dir: Path, out_dir: Path) -> dict[str, Any]:
     else:
         ref = json.loads((solver_dir / "reference_text.json").read_text())
         ref_units = _reference_units(ref, dividers)
-        lm = NgramLM(ref_units, order=params["lm_order"])
+        lm = reference_lm(ref, params)
         unit_freq = Counter(u for t in ref_units for u in t)
         main = fit_and_score(dev, val, lm, unit_freq, params, seed)
     solver = main["solver"]
@@ -474,6 +511,12 @@ def run(solver_dir: Path, out_dir: Path) -> dict[str, Any]:
     reading_withdrawn = False
     p_decoy = ((sum(v >= obs for v in decoy_vals) + 1) / (len(decoy_vals) + 1)) if decoy_vals else 1.0
     mean_stab = float(main["stability"].mean())
+    # Since 0.11 the gate weighs each sign by its dev tokens: the share of the text whose
+    # reading equally good restarts agree on. Unweighted, a script with a few hundred rare
+    # word-signs (each seen once or twice, flipping between restarts) never passes, however
+    # stable the reading of its text is. Per-sign margins still guard every claim.
+    dev_counts = solver.table_for(dev).sign_counts
+    token_stab = float((main["stability"] * dev_counts).sum() / dev_counts.sum()) if dev_counts.sum() else 0.0
     if ortho_inference is not None and ortho_inference.get("none_of_these"):
         verdict = "inconclusive"
         reason = ("under none of the spelling conventions tried (" + ", ".join(ortho_inference["totals"])
@@ -518,9 +561,10 @@ def run(solver_dir: Path, out_dir: Path) -> dict[str, Any]:
         reason = ("held-out fit beats the null, but fewer than two restarts reached the best score even with "
                   "extra restarts, so the reading is not reproducible and no sign value is claimed")
         reading_withdrawn = True  # one search result cannot support sign-level claims
-    elif mean_stab < params.get("stability_threshold", 0.8):
+    elif token_stab < params.get("stability_threshold", 0.8):
         verdict = "partial"
-        reason = "held-out fit beats the null, but equally good restarts disagree on many sign values"
+        reason = ("held-out fit beats the null, but equally good restarts disagree on the values of signs "
+                  f"covering {1 - token_stab:.0%} of the text")
         reading_withdrawn = True  # since 0.10.1: no sign claims under any partial verdict
     else:
         verdict = "consistent"
@@ -565,6 +609,7 @@ def run(solver_dir: Path, out_dir: Path) -> dict[str, Any]:
                    "kind": "pseudo-languages: candidate's units, pair-level sound patterns, word frequencies and "
                            "word order, with every word replaced by an invented one"},
         "mean_sign_stability": mean_stab,
+        "token_weighted_sign_stability": token_stab,
         "restarts_converged": main["n_converged"],
         "sign_margins": margins,
         "sign_margins_dev": margins_dev,

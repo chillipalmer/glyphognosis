@@ -251,6 +251,10 @@ def run_read_case(args: tuple[dict, dict, str]) -> dict:
             claimed_accuracy=rd.get("claimed_signs", {}).get("type_accuracy") if rd.get("applicable") else None,
             p_null=s["null"].get("p_value"), p_decoy=s["decoys"].get("p_value"),
             minutes=r["elapsed_seconds"] / 60)
+        ws = m.get("word_signs")  # since 0.11 (reported only; the frozen pass rule is unchanged)
+        if ws is not None:
+            row.update(word_signs=ws, word_signs_claimed_with_sound=ws["word_signs_claimed_with_sound"],
+                       sound_signs_claimed_as_word_sign=ws["sound_signs_claimed_as_word_sign"])
     except Exception as e:  # a crash is a failure and is reported like one
         row.update(error=f"{type(e).__name__}: {e}", traceback=traceback.format_exc()[-2000:],
                    verdict="error", claimed=0)
@@ -416,6 +420,24 @@ def report(spec: dict, out: Path) -> str:
             th = threshold(fr)
             lines.append(f"| {fam} | " + " | ".join(cells) + f" | {f'{th:,}' if th else 'not reached'} |")
         lines += ["", "*needs*: smallest size from which every seed passes at that size and every larger one.", ""]
+    ws_rows = [r for r in rows if r["stage"] in ("read", "related") and r.get("word_signs")]
+    if ws_rows:
+        lines += ["### Word-signs (reported since 0.11; not part of the frozen pass rule)", "",
+                  "Summed over the runs of each family. *read as word-sign*: true word-signs given the "
+                  "value word-sign; *false sound claims*: true word-signs given a sound value and claimed "
+                  "(a wrong claim that the reading accuracy, over sound signs only, does not count); "
+                  "*sound signs taken for word-signs*: true sound signs given the value word-sign (claimed).", "",
+                  "| stage | family | runs | true word-signs | read as word-sign | claimed as word-sign | "
+                  "false sound claims | sound signs taken for word-signs (claimed) |",
+                  "|---|---|---|---|---|---|---|---|"]
+        for st in ("read", "related"):
+            for fam in dict.fromkeys(r["family"] for r in ws_rows if r["stage"] == st):
+                g = [r["word_signs"] for r in ws_rows if r["stage"] == st and r["family"] == fam]
+                t = lambda k: sum(x[k] for x in g)
+                lines.append(f"| {st} | {fam} | {len(g)} | {t('true_word_signs')} | {t('word_signs_read_as_word_sign')} | "
+                             f"{t('word_signs_claimed_as_word_sign')} | {t('word_signs_claimed_with_sound')} | "
+                             f"{t('sound_signs_read_as_word_sign')} ({t('sound_signs_claimed_as_word_sign')}) |")
+        lines.append("")
     c = by("controls")
     if c:
         lines += ["### Controls (must claim nothing)", "", "| case | tokens | signs | verdict | signs claimed | passed |",

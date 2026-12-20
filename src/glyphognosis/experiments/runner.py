@@ -56,10 +56,12 @@ class ExperimentConfig:
     reading_test: str = "adds_information"  # "adds_information" | "head_to_head" (0.4-0.7) | "none"
     max_restarts: int | None = None  # adaptive search budget; default 3 x restarts
     null_kind: str = "chain1_edges"  # surrogate used for the null; see stats.baselines
+    null_pooled: bool = True  # since 0.11: one surrogate of dev+val, cut back into both; False = before 0.11
     stability_threshold: float = 0.8
     equivalence_tolerance: float = 0.01
     split: tuple[float, float, float] = (0.6, 0.2, 0.2)
     infer_orthography: bool = False  # blind level 2: the solver must choose the spelling convention itself
+    word_signs: bool = True  # since 0.11: a sign may be read as a word-sign (no sound value); False = 0.10 behaviour
     spelling_search: bool = False  # experimental (0.10): also search the spelling family; not safe yet, see BENCHMARKS.md
     reference: dict[str, Any] = field(default_factory=dict)  # {} same language; {"divergence": d}; {"unrelated": True}
     control: str | None = None  # e.g. "iid_powerlaw": replace the cipher by a non-linguistic control
@@ -148,7 +150,8 @@ def run_experiment(cfg: ExperimentConfig, run_dir: str | Path) -> dict[str, Any]
         "decoy_runs": cfg.decoy_runs, "language_test": cfg.language_test, "reading_test": cfg.reading_test,
         "max_restarts": cfg.max_restarts or 3 * cfg.restarts,
         "margin_split": cfg.margin_split, "equivalence_tolerance": cfg.equivalence_tolerance,
-        "spelling_search": cfg.spelling_search,
+        "spelling_search": cfg.spelling_search, "word_signs": cfg.word_signs,
+        "null_pooled": cfg.null_pooled,
     }
     (solver_dir / "params.json").write_text(json.dumps(params, indent=1))
 
@@ -202,6 +205,7 @@ def run_experiment(cfg: ExperimentConfig, run_dir: str | Path) -> dict[str, Any]
     }
     true_h = "control" if cfg.control else _true_hypothesis(scfg)
     metrics["readings"] = _reading_metrics(out, ev, bundle.language, ref_lang, tsp, cfg, all_counts)
+    metrics["word_signs"] = _word_sign_metrics(out, ev)
     metrics["search_vs_model"] = _search_vs_model(solver_dir, ev, best, eval_dir, out, true_h)
     if out.get("orthography_inference"):
         inf = out["orthography_inference"]
@@ -299,6 +303,32 @@ def _reading_metrics(out, ev, lang, ref_lang, tsp, cfg, counts) -> dict[str, Any
             if claimed else {"n_signs_evaluated": 0}}
 
 
+def _word_sign_metrics(out: dict[str, Any], ev: Evaluator) -> dict[str, Any]:
+    """How the solver treated true word-signs and true sound signs (evaluator side).
+
+    A word-sign given a sound value and claimed is a false claim that the reading
+    accuracy (sound signs only) cannot see, so it is counted here.
+    """
+    from ..decipher.substitution import WORD_SIGN
+
+    best = out["hypotheses"][0]["sign_values"]
+    under = set(out["underdetermined_signs"])
+    is_w = lambda s: WORD_SIGN in best[s]
+    logo = [s for s in best if ev.sign_kind.get(s) == "logogram"]
+    sound = [s for s in best if ev.sign_kind.get(s) == "phonetic"]
+    return {
+        "true_word_signs": len(logo),
+        "word_signs_read_as_word_sign": sum(is_w(s) for s in logo),
+        "word_signs_claimed_as_word_sign": sum(is_w(s) and s not in under for s in logo),
+        "word_signs_given_sound": sum(not is_w(s) for s in logo),
+        "word_signs_claimed_with_sound": sum(not is_w(s) and s not in under for s in logo),
+        "sound_signs_read_as_word_sign": sum(is_w(s) for s in sound),
+        "sound_signs_claimed_as_word_sign": sum(is_w(s) and s not in under for s in sound),
+        "other_signs_claimed": sum(s not in under for s in best
+                                   if ev.sign_kind.get(s) not in ("logogram", "phonetic")),
+    }
+
+
 def _search_vs_model(solver_dir: Path, ev: Evaluator, best: dict[str, list[str]], eval_dir: Path | None = None,
                      sol: dict[str, Any] | None = None, true_orthography: str | None = None) -> dict[str, Any]:
     """Score the true key with the solver's own model (evaluator side only).
@@ -307,8 +337,8 @@ def _search_vs_model(solver_dir: Path, ev: Evaluator, best: dict[str, list[str]]
     true <= found -> model error or observational equivalence: more search cannot help.
     """
     from ..decipher.lm import NgramLM
-    from ..decipher.substitution import CipherText, SubstitutionSolver
-    from .solver_phase import _reference_units
+    from ..decipher.substitution import WORD_SIGN, CipherText, SubstitutionSolver
+    from .solver_phase import reference_lm
 
     params = json.loads((solver_dir / "params.json").read_text())
     ref_path = solver_dir / "reference_text.json"
@@ -318,14 +348,14 @@ def _search_vs_model(solver_dir: Path, ev: Evaluator, best: dict[str, list[str]]
             return {"applicable": False, "reason": "solver chose a different spelling convention"}
         ref_path = eval_dir / "reference_text.json"
     dev = CipherText.from_corpus(load_corpus(solver_dir / "dev.json"), params["use_dividers"])
-    ref = _reference_units(json.loads(ref_path.read_text()), params["use_dividers"])
-    lm = NgramLM(ref, order=params["lm_order"])
-    solver = SubstitutionSolver(lm, dev.signs())
+    lm = reference_lm(json.loads(ref_path.read_text()), params)
+    solver = SubstitutionSolver(lm, dev.signs(), word_signs=params.get("word_signs", False))
     nt = solver.table_for(dev)
     if any(len(ev.sign_values.get(s, [])) != 1 for s in dev.signs()):
         return {"applicable": False, "reason": "some signs have several or no true values (polyvalence, controls)"}
-    true_map = {s: ev.corresponding(ev.sign_values[s][0]) for s in dev.signs()
-                if ev.corresponding(ev.sign_values[s][0]) in lm.index}
+    true_value = lambda s: (WORD_SIGN if solver.word_signs and ev.sign_kind.get(s) == "logogram"
+                            else ev.corresponding(ev.sign_values[s][0]))
+    true_map = {s: true_value(s) for s in dev.signs() if true_value(s) in solver.index}
     if ev.correspondence is None and "unrelated" in json.dumps(params.get("reference", {})):
         return {"applicable": False, "reason": "unrelated reference language"}
     if len(true_map) < len(dev.signs()) or not nt.events:
