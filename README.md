@@ -42,6 +42,12 @@ Version 0.10. What works today:
   Both are trained and tested on synthetic scripts only; see
   [docs/BENCHMARKS.md](docs/BENCHMARKS.md) for where they fail.
 
+How much text each kind of script needs (sign tokens, from a frozen held-out
+set): about 250 to read an alphabetic script, 1,000 a consonantal one and
+4,000 a syllabary when the language is known; scripts with a few hundred
+word-signs are recognised from 2,000 to 4,000 tokens but not yet read at any
+size (docs/BENCHMARKS.md).
+
 Historical corpora are not included. See [docs/ROADMAP.md](docs/ROADMAP.md).
 Results count only on held-out cases, frozen before the change they judge:
 see [docs/EVALUATION.md](docs/EVALUATION.md) and [docs/AUDIT.md](docs/AUDIT.md).
