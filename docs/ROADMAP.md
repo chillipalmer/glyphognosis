@@ -58,6 +58,15 @@ Status (0.4.0): size, control and language-distance sweeps are done
 size; close relatives are accepted; held-out margins are calibrated within a
 few percent. Open: damage, homophony and reference-sample-size sweeps.
 
+Status (0.10.1, `text-requirements-v1`): the minimum corpus per script family
+is measured on a frozen held-out set (BENCHMARKS.md, "How much text each script
+family needs"). Script type: 125 tokens for alphabetic, consonantal and
+word-sign scripts, about 2,000 for a large logo-syllabic script and 4,000 when
+its texts are very short. Reading with the right language: 250 tokens
+(alphabetic), 1,000 (consonantal), 4,000 (syllabic). Large logo-syllabic
+scripts are not read at any size up to about 20,000 tokens: the limit is the
+handling of word-signs, not the amount of text.
+
 ## M5. Unknown script type and spelling (blind levels 2 and 3)
 
 - Cipher-side likelihood that is comparable across script types and spelling conventions.

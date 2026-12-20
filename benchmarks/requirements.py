@@ -1,0 +1,481 @@
+"""How much text does each kind of script need? A frozen, held-out measurement.
+
+    python benchmarks/requirements.py draw text-requirements-v1          # write the frozen set (never overwrites)
+    python benchmarks/frozen.py register text-requirements-v1            # record its SHA-256, then commit
+    python benchmarks/requirements.py run text-requirements-v1 OUT [--workers 4] [--stages type read related controls]
+    python benchmarks/requirements.py report text-requirements-v1 OUT    # tables from OUT/rows.jsonl
+
+The decoder is not changed or tuned here. The set measures, for broad script
+families defined only by general parameters (how many sounds a sign writes,
+how many word-signs there are, how long the texts are), the amount of text at
+which each step of a decipherment starts to succeed:
+
+1. *type*: from the signs alone, is the corpus recognised as language and is
+   its script family named correctly (no candidate language needed)?
+2. *read*: with a sample of the right language but the spelling withheld,
+   does the solver read the sound signs (pass rule "read" of frozen.py)?
+3. *related*: the same with only a close relative of the language (regular
+   sound changes, part of the vocabulary replaced).
+4. *controls*: sign systems that encode no language, and a wrong language,
+   must not yield sign claims at any size.
+
+Corpus size is the total number of sign tokens (all splits), the figure one
+can count for any real corpus. Each case draws its own language from broad
+ranges, so a threshold is not a property of one language.
+
+Sizes are run in ascending order per (stage, family). The stopping rule is part
+of the frozen file: once every seed passes at two consecutive sizes, larger
+sizes of that family are recorded as "not run (passed below)".
+
+Every case is written to OUT/rows.jsonl as it finishes (failures and crashes
+included); a run that stops can be resumed with the same command.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import random
+import statistics
+import subprocess
+import sys
+import traceback
+from concurrent.futures import FIRST_COMPLETED, ProcessPoolExecutor, wait
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).parent))
+from frozen import HELD_OUT_SEED_BASE, HERE, judge, load_registry, sha256  # noqa: E402
+
+# ---------------------------------------------------------------------------
+# script families: general parameters only, nothing modelled on a particular script
+# ---------------------------------------------------------------------------
+
+FAMILIES = {
+    "alphabetic": {"label": "alphabetic", "script": {"orthography": "alphabetic"}, "iters": 30000,
+                   "doc": "one sign per sound, vowels written"},
+    "consonantal": {"label": "abjad", "script": {"orthography": "abjad"}, "iters": 30000,
+                    "doc": "one sign per consonant, vowels not written"},
+    "syllabic": {"label": "syllabic", "script": {"orthography": "syllabic_cv"}, "iters": 150000,
+                 "doc": "one sign per consonant-vowel syllable"},
+    "logosyllabic": {"label": "logosyllabic", "script": {"orthography": "syllabic_cv"}, "iters": 150000,
+                     "logograms": (50, 100), "logogram_use": (0.6, 0.9),
+                     "doc": "syllabary plus 50 to 100 word-signs for the most frequent words"},
+    "logosyllabic_large": {"label": "logosyllabic", "script": {"orthography": "syllabic_cv"}, "iters": 150000,
+                           "logograms": (200, 300), "logogram_use": (0.8, 0.95), "n_stems": (700, 1000),
+                           "doc": "syllabary plus 200 to 300 word-signs (a few hundred distinct signs)"},
+    "logosyllabic_large_short": {"label": "logosyllabic", "script": {"orthography": "syllabic_cv",
+                                                                     "word_dividers": False},
+                                 "iters": 150000, "logograms": (200, 300), "logogram_use": (0.8, 0.95),
+                                 "n_stems": (700, 1000), "words": (1, 3),
+                                 "doc": "as above, but texts of one to three words and no word dividers"},
+    "word_signs": {"label": "logographic", "script": {"orthography": "logographic"}, "iters": 0,
+                   "doc": "one sign per word stem and one per ending; no sound values (type stage only)"},
+}
+CONTROLS = {"control_iid_powerlaw": "iid_powerlaw", "control_chain_random": "chain_random",
+            "control_slots": "slots"}
+READ_FAMILIES = [f for f in FAMILIES if f != "word_signs"]
+
+TYPE_SIZES = [125, 250, 500, 1000, 2000, 4000, 8000, 16000, 32000]
+READ_SIZES = [250, 500, 1000, 2000, 4000, 8000, 16000]
+RELATED_DIVERGENCE = 0.3
+
+
+def _language(rng: random.Random, fam: dict) -> dict:
+    """A language drawn from broad ranges (every case its own)."""
+    lo_w, hi_w = fam.get("words", (2, rng.randint(4, 10)))
+    return {"n_consonants": rng.randint(8, 18), "n_vowels": rng.randint(3, 6),
+            "syllable_shapes": {"CV": round(rng.uniform(0.4, 0.8), 3), "CVC": round(rng.uniform(0.0, 0.4), 3),
+                                "V": round(rng.uniform(0.05, 0.2), 3)},
+            "stem_syllables": [1, rng.randint(2, 4)], "n_stems": rng.randint(*fam.get("n_stems", (400, 900))),
+            "n_suffixes": rng.randint(2, 8), "rank_exponent": round(rng.uniform(0.9, 1.2), 3),
+            "words_per_text": [lo_w, hi_w]}
+
+
+def _script(rng: random.Random, fam: dict) -> dict:
+    s = dict(fam["script"])
+    if s["orthography"] == "syllabic_cv":
+        s["coda"] = rng.choice(["drop", "echo"])
+    if "logograms" in fam:
+        s["n_logograms"] = rng.randint(*fam["logograms"])
+        s["p_logogram_use"] = round(rng.uniform(*fam["logogram_use"]), 3)
+    return s
+
+
+def draw_text_requirements_v1() -> dict:
+    rng = random.Random("frozen-text-requirements-v1")
+    seeds = iter(range(HELD_OUT_SEED_BASE + 3000, HELD_OUT_SEED_BASE + 9000))
+    cases = []
+    for fname, fam in {**FAMILIES, **{c: {} for c in CONTROLS}}.items():
+        for size in TYPE_SIZES:
+            for k in range(10):
+                s = next(seeds)
+                c = {"id": f"type-{fname}-t{size}-{k}", "stage": "type", "family": fname, "tokens": size,
+                     "seed": s, "expect": "type"}
+                if fname in CONTROLS:
+                    c.update(control=CONTROLS[fname], n_signs=int(round(10 ** rng.uniform(1.3, 2.6))),
+                             length=[rng.randint(2, 6), rng.randint(8, 24)])
+                else:
+                    c.update(language=_language(rng, fam), script=_script(rng, fam))
+                cases.append(c)
+    for stage, n_seeds in (("read", 3), ("related", 2)):
+        for fname in READ_FAMILIES:
+            fam = FAMILIES[fname]
+            for size in READ_SIZES:
+                for k in range(n_seeds):
+                    c = {"id": f"{stage}-{fname}-t{size}-{k}", "stage": stage, "family": fname, "tokens": size,
+                         "seed": next(seeds), "expect": "read", "language": _language(rng, fam),
+                         "script": _script(rng, fam), "iters": fam["iters"]}
+                    if stage == "related":
+                        c["reference"] = {"divergence": RELATED_DIVERGENCE}
+                    cases.append(c)
+    big = FAMILIES["logosyllabic_large"]
+    for size in (2000, 16000):
+        for ctl in CONTROLS.values():
+            cases.append({"id": f"controls-{ctl}-t{size}", "stage": "controls", "family": f"control_{ctl}",
+                          "tokens": size, "seed": next(seeds), "expect": "no_claims", "control": ctl,
+                          "language": _language(rng, big), "script": _script(rng, big), "iters": 150000})
+        cases.append({"id": f"controls-unrelated-t{size}", "stage": "controls", "family": "wrong_language",
+                      "tokens": size, "seed": next(seeds), "expect": "no_claims",
+                      "reference": {"unrelated": True}, "language": _language(rng, big),
+                      "script": _script(rng, big), "iters": 150000})
+    return {
+        "name": "text-requirements-v1",
+        "frozen_on": "2026-12-20",
+        "purpose": "How much text (sign tokens) does each broad script family need before the script type is "
+                   "recognised and before its sound signs are read, with the right language and with a close "
+                   "relative, and do controls stay unread at every size?",
+        "families": {k: v["doc"] for k, v in FAMILIES.items()},
+        "defaults": {"n_reference_texts": 3000, "restarts": 6, "null_runs": 19, "decoy_runs": 19,
+                     "infer_orthography": True},
+        "stop_rule": "sizes run in ascending order per stage and family; after two consecutive sizes at which "
+                     "every seed passes, larger sizes are not run and are counted as passed",
+        "pass_rules": {
+            "type": "linguistic families: the classifier's decision is the true family; controls: the decision "
+                    "is not a linguistic family (non-language or undetermined)",
+            "read": "verdict is not inconclusive, at least 80% of sound signs are read right (readings expanded "
+                    "through each side's sound changes; over-merging counts as wrong), and claimed signs are at "
+                    "least 95% right",
+            "no_claims": "no sign value is claimed and the verdict is not consistent",
+        },
+        "cases": cases,
+    }
+
+
+DRAWERS = {"text-requirements-v1": draw_text_requirements_v1}
+
+# ---------------------------------------------------------------------------
+# running cases
+# ---------------------------------------------------------------------------
+
+LINGUISTIC = {"alphabetic", "abjad", "syllabic", "logosyllabic", "logographic"}
+
+
+def _n_inscriptions(case: dict) -> int:
+    """Inscriptions needed for about ``case['tokens']`` sign tokens, from a pilot sample."""
+    from glyphognosis.synth.language import LanguageConfig
+    from glyphognosis.synth.script import ScriptConfig, generate
+
+    lang = dict(case["language"])
+    lcfg = LanguageConfig(seed=case["seed"], **{k: (tuple(v) if isinstance(v, list) else v) for k, v in lang.items()})
+    b = generate(lcfg, ScriptConfig(seed=case["seed"], **case["script"]), 300, stream="pilot")
+    per = sum(len(i.sequence()) for i in b.corpus.inscriptions) / len(b.corpus.inscriptions)
+    return max(8, int(round(case["tokens"] / per)))
+
+
+def _tokens(corpus) -> int:
+    return sum(sum(1 for t in i.sequence() if t is not None) for i in corpus.inscriptions)
+
+
+def run_type_case(case: dict) -> dict:
+    from glyphognosis.classify.features import features
+    from glyphognosis.classify.model import ScriptTypeModel
+    from glyphognosis.synth.language import LanguageConfig
+    from glyphognosis.synth.script import ScriptConfig, control_corpus, generate
+
+    row = {k: case[k] for k in ("id", "stage", "family", "tokens", "seed", "expect")}
+    try:
+        if case.get("control"):
+            pilot = control_corpus(case["control"], 200, case["n_signs"], seed=case["seed"] + 1,
+                                   length=tuple(case["length"]))
+            per = sum(len(i.sequence()) for i in pilot.inscriptions) / len(pilot.inscriptions)
+            corpus = control_corpus(case["control"], max(4, int(round(case["tokens"] / per))), case["n_signs"],
+                                    seed=case["seed"], length=tuple(case["length"]))
+            truth = "non_linguistic"
+        else:
+            n = _n_inscriptions(case)
+            lang = case["language"]
+            lcfg = LanguageConfig(seed=case["seed"], **{k: (tuple(v) if isinstance(v, list) else v)
+                                                         for k, v in lang.items()})
+            corpus = generate(lcfg, ScriptConfig(seed=case["seed"], **case["script"]), n).corpus
+            truth = FAMILIES[case["family"]]["label"]
+        out = ScriptTypeModel.load().classify(features(corpus))
+        dec = out["decision"]
+        row.update(actual_tokens=_tokens(corpus), n_signs=len(corpus.sign_ids()), truth=truth, decision=dec,
+                   best=out["best"], p_true=out["probabilities"].get(truth),
+                   language_detected=dec in LINGUISTIC)
+        row["passed"] = (dec == truth) if truth != "non_linguistic" else dec not in LINGUISTIC
+    except Exception as e:
+        row.update(error=f"{type(e).__name__}: {e}", traceback=traceback.format_exc()[-2000:], passed=False)
+    return row
+
+
+def run_read_case(args: tuple[dict, dict, str]) -> dict:
+    case, defaults, out = args
+    from glyphognosis.experiments.runner import ExperimentConfig, run_experiment
+
+    row = {k: case[k] for k in ("id", "stage", "family", "tokens", "seed", "expect")}
+    try:
+        n = _n_inscriptions(case)
+        d = dict(defaults)
+        cfg = ExperimentConfig(name=case["id"], seed=case["seed"], n_inscriptions=n, iters=case["iters"],
+                               language=dict(case["language"]), script=dict(case["script"]),
+                               reference=dict(case.get("reference", {})), control=case.get("control"), **d)
+        run_dir = Path(out) / "runs" / case["id"]
+        r = run_experiment(cfg, run_dir)
+        m, s = r["metrics"], r["solver"]
+        rd = m.get("readings", {})
+        sol = json.loads((run_dir / "results" / "solver_output.json").read_text())
+        n_claimed = len(sol["hypotheses"][0]["sign_values"]) - len(sol["underdetermined_signs"])
+        inf = s.get("orthography_inference") or {}
+        tokens = sum(sol["dev_sign_counts"].values()) + sum(sol["val_sign_counts"].values())
+        from glyphognosis.corpus.io import load_corpus  # benchmark side: counts the untouched test split too
+        total = _tokens(load_corpus(run_dir / "evaluator" / "test.json")) + tokens
+        row.update(
+            n_inscriptions=n, dev_val_tokens=tokens, actual_tokens=total,
+            n_signs=r["data"]["n_signs"], n_sound_signs=r["data"]["n_phonetic_signs"],
+            verdict=s["verdict"], reason=s["verdict_reason"], chosen=inf.get("chosen_hypothesis"),
+            true_spelling=rd.get("true_spelling"), solver_spelling=rd.get("solver_spelling"),
+            reading_accuracy=rd.get("all_signs", {}).get("type_accuracy") if rd.get("applicable") else None,
+            reading_token_accuracy=rd.get("all_signs", {}).get("token_accuracy") if rd.get("applicable") else None,
+            claimed=n_claimed,
+            claimed_accuracy=rd.get("claimed_signs", {}).get("type_accuracy") if rd.get("applicable") else None,
+            p_null=s["null"].get("p_value"), p_decoy=s["decoys"].get("p_value"),
+            minutes=r["elapsed_seconds"] / 60)
+    except Exception as e:  # a crash is a failure and is reported like one
+        row.update(error=f"{type(e).__name__}: {e}", traceback=traceback.format_exc()[-2000:],
+                   verdict="error", claimed=0)
+    row["passed"] = judge(case["expect"], row)
+    return row
+
+
+def _load_rows(out: Path) -> dict[str, dict]:
+    p = out / "rows.jsonl"
+    rows = {}
+    if p.exists():
+        for line in p.read_text().splitlines():
+            if line.strip():
+                r = json.loads(line)
+                rows[r["id"]] = r
+    return rows
+
+
+def run(spec: dict, out: Path, workers: int, stages: list[str]) -> None:
+    done = _load_rows(out)
+    log = (out / "rows.jsonl").open("a")
+
+    def record(row: dict) -> None:
+        done[row["id"]] = row
+        log.write(json.dumps(row, default=float) + "\n")
+        log.flush()
+
+    cases = [c for c in spec["cases"] if c["stage"] in stages]
+    with ProcessPoolExecutor(workers) as ex:
+        # type stage: no stopping rule, every case is cheap
+        type_cases = [c for c in cases if c["stage"] == "type" and c["id"] not in done]
+        for row in ex.map(run_type_case, type_cases, chunksize=4):
+            record(row)
+        # reading stages: ascending sizes per (stage, family) with the frozen stopping rule
+        groups: dict[tuple[str, str], dict[int, list[dict]]] = {}
+        for c in cases:
+            if c["stage"] in ("read", "related", "controls"):
+                key = (c["stage"], c["family"])
+                groups.setdefault(key, {}).setdefault(c["tokens"], []).append(c)
+        sizes = {k: sorted(v) for k, v in groups.items()}
+        streak = {k: 0 for k in groups}
+        pos = {k: 0 for k in groups}
+        pending: dict = {}
+
+        def advance(k) -> None:
+            """Submit the next size of group k, skipping sizes already done; apply the stop rule."""
+            while pos[k] < len(sizes[k]):
+                if k[0] != "controls" and streak[k] >= 2:
+                    for size in sizes[k][pos[k]:]:
+                        for c in groups[k][size]:
+                            if c["id"] not in done:
+                                record({k2: c[k2] for k2 in ("id", "stage", "family", "tokens", "seed", "expect")}
+                                       | {"not_run": "passed below", "passed": True})
+                    pos[k] = len(sizes[k])
+                    return
+                size = sizes[k][pos[k]]
+                todo = [c for c in groups[k][size] if c["id"] not in done]
+                if todo:
+                    for c in todo:
+                        pending[ex.submit(run_read_case, (c, spec["defaults"], str(out)))] = (k, size)
+                    return
+                ok = all(done[c["id"]]["passed"] for c in groups[k][size])
+                streak[k] = streak[k] + 1 if ok else 0
+                pos[k] += 1
+
+        # longest families first for better packing
+        for k in sorted(groups, key=lambda k: (k[0] == "controls", -FAMILIES.get(k[1], {"iters": 150000})["iters"])):
+            advance(k)
+        while pending:
+            fin, _ = wait(list(pending), return_when=FIRST_COMPLETED)
+            touched = set()
+            for f in fin:
+                k, size = pending.pop(f)
+                record(f.result())
+                touched.add(k)
+            for k in touched:
+                size = sizes[k][pos[k]] if pos[k] < len(sizes[k]) else None
+                if size is not None and all(c["id"] in done for c in groups[k][size]):
+                    advance(k)
+    log.close()
+
+
+# ---------------------------------------------------------------------------
+# report
+# ---------------------------------------------------------------------------
+
+def _f(x, nd=2):
+    return "n/a" if x is None or x != x else f"{x:.{nd}f}"
+
+
+def threshold(rows: list[dict]) -> int | None:
+    """Smallest size from which every seed passes at that size and every larger size."""
+    sizes = sorted({r["tokens"] for r in rows})
+    best = None
+    for size in reversed(sizes):
+        if all(r["passed"] for r in rows if r["tokens"] == size):
+            best = size
+        else:
+            break
+    return best
+
+
+def report(spec: dict, out: Path) -> str:
+    rows = list(_load_rows(out).values())
+    by = lambda st: [r for r in rows if r["stage"] == st]
+    lines: list[str] = []
+    reg = load_registry().get(spec["name"], {})
+    try:
+        commit = subprocess.run(["git", "rev-parse", "--short", "HEAD"], capture_output=True, text=True,
+                                cwd=Path(__file__).parent).stdout.strip()
+    except OSError:
+        commit = "unknown"
+    n_run = sum(1 for r in rows if not r.get("not_run"))
+    lines += [f"Set `{spec['name']}` ({reg.get('sha256', '')[:12]}), code {commit}: {n_run} cases run, "
+              f"{sum(1 for r in rows if r.get('not_run'))} not run under the stopping rule, "
+              f"{sum(1 for r in rows if r.get('error'))} crashed.", ""]
+    # stage 1
+    t = by("type")
+    if t:
+        fams = list(dict.fromkeys(r["family"] for r in t))
+        sizes = sorted({r["tokens"] for r in t})
+        lines += ["### Script type from the signs alone (10 corpora per cell)", "",
+                  "Cell: corpora whose family was named correctly (for controls: not taken for language). "
+                  "In brackets: corpora taken for some language.", "",
+                  "| family | signs (median) | " + " | ".join(f"{s:,} tokens" for s in sizes) + " | needs |",
+                  "|---|---|" + "---|" * len(sizes) + "---|"]
+        for fam in fams:
+            fr = [r for r in t if r["family"] == fam]
+            cells = []
+            for s in sizes:
+                g = [r for r in fr if r["tokens"] == s]
+                cells.append(f"{sum(r['passed'] for r in g)}/{len(g)} ({sum(bool(r.get('language_detected')) for r in g)})")
+            ns = statistics.median(r.get("n_signs", 0) for r in fr if r["tokens"] == sizes[-1])
+            th = _threshold_frac(fr, 0.9)
+            lines.append(f"| {fam} | {int(ns)} | " + " | ".join(cells) + f" | {th} |")
+        lines += ["", "*needs*: smallest size from which at least 9 of 10 corpora are named correctly at that "
+                      "size and every larger one.", ""]
+    for st, title in (("read", "Reading with the right language, spelling withheld"),
+                      ("related", f"Reading with a close relative (divergence {RELATED_DIVERGENCE}), spelling withheld")):
+        rr = by(st)
+        if not rr:
+            continue
+        sizes = sorted({r["tokens"] for r in rr})
+        lines += [f"### {title}", "",
+                  "Cell: seeds passing the *read* rule; then median share of sound signs read right, and "
+                  "claimed signs (share right). '-' = not run, every seed passed at two smaller sizes.", "",
+                  "| family | " + " | ".join(f"{s:,}" for s in sizes) + " | needs |",
+                  "|---|" + "---|" * len(sizes) + "---|"]
+        for fam in dict.fromkeys(r["family"] for r in rr):
+            fr = [r for r in rr if r["family"] == fam]
+            cells = []
+            for s in sizes:
+                g = [r for r in fr if r["tokens"] == s]
+                if g and all(r.get("not_run") for r in g):
+                    cells.append("-")
+                    continue
+                acc = [r["reading_accuracy"] for r in g if r.get("reading_accuracy") is not None]
+                cl = sum(r.get("claimed", 0) for r in g)
+                ca = [(r["claimed_accuracy"], r["claimed"]) for r in g if r.get("claimed") and r.get("claimed_accuracy") is not None]
+                car = sum(a * n for a, n in ca) / sum(n for _, n in ca) if ca else None
+                cells.append(f"{sum(r['passed'] for r in g)}/{len(g)}; {_f(statistics.median(acc)) if acc else 'n/a'}; "
+                             f"{cl} ({_f(car)})")
+            th = threshold(fr)
+            lines.append(f"| {fam} | " + " | ".join(cells) + f" | {f'{th:,}' if th else 'not reached'} |")
+        lines += ["", "*needs*: smallest size from which every seed passes at that size and every larger one.", ""]
+    c = by("controls")
+    if c:
+        lines += ["### Controls (must claim nothing)", "", "| case | tokens | signs | verdict | signs claimed | passed |",
+                  "|---|---|---|---|---|---|"]
+        for r in sorted(c, key=lambda r: (r["family"], r["tokens"])):
+            lines.append(f"| {r['family']} | {r['tokens']:,} | {r.get('n_signs', 'n/a')} | {r.get('verdict')} | "
+                         f"{r.get('claimed')} | {'yes' if r['passed'] else '**no**'} |")
+        lines.append("")
+    errs = [r for r in rows if r.get("error")]
+    if errs:
+        lines += ["### Crashes (counted as failures)", ""] + [f"- {r['id']}: {r['error']}" for r in errs] + [""]
+    return "\n".join(lines)
+
+
+def _threshold_frac(rows: list[dict], frac: float) -> str:
+    sizes = sorted({r["tokens"] for r in rows})
+    best = None
+    for size in reversed(sizes):
+        g = [r for r in rows if r["tokens"] == size]
+        if sum(r["passed"] for r in g) >= frac * len(g):
+            best = size
+        else:
+            break
+    return f"{best:,}" if best else "not reached"
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser()
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    a1 = sub.add_parser("draw")
+    a1.add_argument("name")
+    for name in ("run", "report"):
+        p = sub.add_parser(name)
+        p.add_argument("name")
+        p.add_argument("out")
+        if name == "run":
+            p.add_argument("--workers", type=int, default=4)
+            p.add_argument("--stages", nargs="*", default=["type", "read", "related", "controls"])
+    a = ap.parse_args()
+    path = HERE / f"{a.name}.json"
+    if a.cmd == "draw":
+        if path.exists():
+            raise SystemExit(f"{path} exists: frozen sets are never redrawn; draw a new name")
+        path.write_text(json.dumps(DRAWERS[a.name](), indent=1, ensure_ascii=False) + "\n")
+        print(f"wrote {path} ({len(DRAWERS[a.name]()['cases'])} cases)")
+        return
+    reg = load_registry()
+    if a.name not in reg:
+        raise SystemExit(f"{a.name} is not registered: register (and commit) it before running")
+    if sha256(path) != reg[a.name]["sha256"]:
+        raise SystemExit(f"{path} does not match its registered hash: frozen sets cannot be edited")
+    spec = json.loads(path.read_text())
+    out = Path(a.out)
+    out.mkdir(parents=True, exist_ok=True)
+    if a.cmd == "run":
+        run(spec, out, a.workers, a.stages)
+    md = report(spec, out)
+    (out / "result.md").write_text(md)
+    print(md)
+
+
+if __name__ == "__main__":
+    main()

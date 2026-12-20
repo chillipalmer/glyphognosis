@@ -10,5 +10,9 @@
  "spelling-families-v2": {
   "sha256": "ddec7146a00c22477d170666430bce919635561a73a396afbc942a2325aae993",
   "file": "spelling-families-v2.json"
+ },
+ "text-requirements-v1": {
+  "sha256": "fe6910c4a0507b382b76ebd5082c1f484e69c1c23649d934efff9bb8557d0253",
+  "file": "text-requirements-v1.json"
  }
 }
