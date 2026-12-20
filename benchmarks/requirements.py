@@ -1,6 +1,7 @@
 """How much text does each kind of script need? A frozen, held-out measurement.
 
     python benchmarks/requirements.py draw text-requirements-v1          # write the frozen set (never overwrites)
+    python benchmarks/requirements.py draw short-undivided-v1            # short texts without dividers (0.12)
     python benchmarks/frozen.py register text-requirements-v1            # record its SHA-256, then commit
     python benchmarks/requirements.py run text-requirements-v1 OUT [--workers 4] [--stages type read related controls]
     python benchmarks/requirements.py report text-requirements-v1 OUT    # tables from OUT/rows.jsonl
@@ -161,7 +162,64 @@ def draw_text_requirements_v1() -> dict:
     }
 
 
-DRAWERS = {"text-requirements-v1": draw_text_requirements_v1}
+# Short texts without word dividers (short-undivided-v1, frozen 2026-12-20, before 0.12).
+# Every text is one to three words and no script writes word dividers. The reference sample
+# is sized in words, not texts: with one to three words per text, 3,000 texts (the default
+# above) give the candidate language only about 6,000 words, a third of what the other
+# families get, which would confound "short texts" with "little reference text".
+SHORT_FAMILIES = {
+    f"{k}_short": {**v, "script": {**v["script"], "word_dividers": False}, "words": (1, 3),
+                   "doc": v["doc"] + "; texts of one to three words, no word dividers"}
+    for k, v in FAMILIES.items() if k in ("alphabetic", "consonantal", "syllabic", "logosyllabic",
+                                          "logosyllabic_large")
+}
+SHORT_SIZES = [500, 1000, 2000, 4000, 8000, 16000]
+
+
+def draw_short_undivided_v1() -> dict:
+    rng = random.Random("frozen-short-undivided-v1")
+    seeds = iter(range(HELD_OUT_SEED_BASE + 9000, HELD_OUT_SEED_BASE + 10000))
+    cases = []
+    for fname, fam in SHORT_FAMILIES.items():
+        for size in SHORT_SIZES:
+            for k in range(3):
+                cases.append({"id": f"read-{fname}-t{size}-{k}", "stage": "read", "family": fname, "tokens": size,
+                              "seed": next(seeds), "expect": "read", "language": _language(rng, fam),
+                              "script": _script(rng, fam), "iters": fam["iters"]})
+    big = SHORT_FAMILIES["logosyllabic_large_short"]
+    for size in (2000, 8000):
+        for ctl in CONTROLS.values():
+            cases.append({"id": f"controls-{ctl}-t{size}", "stage": "controls", "family": f"control_{ctl}",
+                          "tokens": size, "seed": next(seeds), "expect": "no_claims", "control": ctl,
+                          "language": _language(rng, big), "script": _script(rng, big), "iters": 150000})
+        cases.append({"id": f"controls-unrelated-t{size}", "stage": "controls", "family": "wrong_language",
+                      "tokens": size, "seed": next(seeds), "expect": "no_claims",
+                      "reference": {"unrelated": True}, "language": _language(rng, big),
+                      "script": _script(rng, big), "iters": 150000})
+    return {
+        "name": "short-undivided-v1",
+        "frozen_on": "2026-12-20",
+        "purpose": "Are short texts (one to three words) without word dividers read, for each broad script "
+                   "family, with the right language and the spelling withheld; and do controls of the same "
+                   "shape stay unread?",
+        "families": {k: v["doc"] for k, v in SHORT_FAMILIES.items()},
+        "defaults": {"n_reference_texts": 6750, "restarts": 6, "null_runs": 19, "decoy_runs": 19,
+                     "infer_orthography": True},
+        "reference_note": "6,750 reference texts of one to three words: about 13,500 words, about what 3,000 "
+                          "texts of the families with longer texts give",
+        "stop_rule": "sizes run in ascending order per stage and family; after two consecutive sizes at which "
+                     "every seed passes, larger sizes are not run and are counted as passed",
+        "pass_rules": {
+            "read": "verdict is not inconclusive, at least 80% of sound signs are read right (readings expanded "
+                    "through each side's sound changes; over-merging counts as wrong), and claimed signs are at "
+                    "least 95% right",
+            "no_claims": "no sign value is claimed and the verdict is not consistent",
+        },
+        "cases": cases,
+    }
+
+
+DRAWERS = {"text-requirements-v1": draw_text_requirements_v1, "short-undivided-v1": draw_short_undivided_v1}
 
 # ---------------------------------------------------------------------------
 # running cases
@@ -321,7 +379,8 @@ def run(spec: dict, out: Path, workers: int, stages: list[str]) -> None:
                 pos[k] += 1
 
         # longest families first for better packing
-        for k in sorted(groups, key=lambda k: (k[0] == "controls", -FAMILIES.get(k[1], {"iters": 150000})["iters"])):
+        for k in sorted(groups, key=lambda k: (k[0] == "controls",
+                                                -{**FAMILIES, **SHORT_FAMILIES}.get(k[1], {"iters": 150000})["iters"])):
             advance(k)
         while pending:
             fin, _ = wait(list(pending), return_when=FIRST_COMPLETED)
