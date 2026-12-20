@@ -26,6 +26,10 @@ from .lm import NgramLM
 Seq = Sequence[str | None]
 
 
+def _xlogx(x: float) -> float:
+    return x * math.log(x) if x > 0 else 0.0
+
+
 @dataclass
 class CipherText:
     """Cipher sign sequences split at true boundaries (inscription edges, attested dividers)."""
@@ -61,12 +65,76 @@ class NgramTable:
         self.events = float(self.counts.sum())
         sc = Counter(sign_index[x] for u in cipher.units for x in u if x is not None and x in sign_index)
         self.sign_counts = np.array([sc.get(i, 0) for i in range(boundary)], dtype=float)
+        # how often each sign is the last of its unit (followed by a boundary)
+        ec = Counter(sign_index[u[-1]] for u in cipher.units if u and u[-1] is not None and u[-1] in sign_index)
+        self.end_counts = np.array([ec.get(i, 0) for i in range(boundary)], dtype=float)
         n_signs = boundary + 1
         self.by_sign: list[np.ndarray] = [np.nonzero((self.grams == s).any(axis=1))[0] for s in range(n_signs)]
 
 
+WORD_SIGN = "<word-sign>"
+
+
+def word_sign_table(lm: NgramLM, edges: NgramLM | None = None) -> np.ndarray:
+    """The language model's log-probability table with one extra value, a word-sign.
+
+    A sign with this value writes a word (or part of one) as a whole, with no sound
+    value. Nothing is assumed about which words are written so. In the decoded text:
+
+    * a word-sign ends the stretch of sound units before it, which pays the language
+      model's probability of a boundary there (so a word-sign inside a stretch of
+      sounds is not free);
+    * after a word-sign, the word (or text) either ends or a new stretch of sound
+      units starts, scored as from a boundary. Which of the two happens is charged
+      by ``SubstitutionSolver.word_sign_ll``, not here, so the table entries for
+      both are 0 and the first unit of the new stretch pays its language-model cost;
+    * the word-sign token itself costs nothing here: its probability (share of events
+      written with word-signs, and which word-sign) is charged by ``word_sign_ll`` and
+      the channel term.
+
+    ``edges``: when the cipher has no word dividers, ``lm`` models whole texts, and its
+    boundary is the edge of a text. A word-sign stands for a word, so the stretch
+    before it ends at a word end and the one after it starts at a word start: those
+    edges are scored with ``edges``, a model of single words of the same reference
+    over the same units (with dividers, ``lm`` itself).
+
+    Index layout: the language model's symbols (units, then the boundary), then the
+    word-sign at index ``lm.V``.
+    """
+    V, B = lm.V, lm.B
+    W = V
+    e = edges if edges is not None else lm
+    if e.order != lm.order or e.symbols != lm.symbols:
+        raise ValueError("edges model must have the same order and symbols as the language model")
+    if lm.order == 2:
+        t = np.zeros((V + 1, V + 1))
+        t[:V, :V] = lm.logp2
+        t[:V, W] = e.logp2[:, B]  # a word-sign closes the stretch of sound units before it
+        t[B, W] = 0.0  # nothing to close
+        t[W, :V] = e.logp2[B, :]  # after it, a new stretch starts afresh ...
+        t[W, B] = 0.0  # ... or the word ends (both charged in word_sign_ll)
+        t[W, W] = 0.0
+        return t
+    t = np.zeros((V + 1, V + 1, V + 1))
+    t[:V, :V, :V] = lm.logp3
+    # c = W: close the stretch ending in b (nothing to close if b is a boundary or a word-sign)
+    t[:V, :V, W] = e.logp3[:, :, B]
+    t[W, :V, W] = e.logp3[B, :, B]
+    t[:, B, W] = 0.0
+    t[:, W, W] = 0.0
+    # b = W: the word ends, or the next unit starts a new stretch
+    t[:, W, :V] = e.logp3[B, B, :][None, :]
+    t[:, W, B] = 0.0
+    # a = W, b a unit: history reaches back only to the word-sign (a word start); the
+    # end of the whole text right after it is scored by lm
+    t[W, :V, :V] = e.logp3[B, :, :]
+    t[W, :V, B] = lm.logp3[B, :, B]
+    return t
+
+
 class SubstitutionSolver:
-    def __init__(self, lm: NgramLM, sign_inventory: Sequence[str], seed: int = 0, channel: bool = True):
+    def __init__(self, lm: NgramLM, sign_inventory: Sequence[str], seed: int = 0, channel: bool = True,
+                 word_signs: bool = False):
         self.lm = lm
         # channel=True scores log P(cipher) = log P(plain) + log P(signs | units), where
         # P(sign | unit) is the share of the unit's tokens written with that sign. Without
@@ -75,12 +143,28 @@ class SubstitutionSolver:
         # better than the true key.
         self.channel = channel
         self.fit_counts: np.ndarray | None = None
+        self.fit_events: float | None = None
+        self.fit_end_counts: np.ndarray | None = None
         self.signs = list(sign_inventory)
         self.sign_index = {s: i for i, s in enumerate(self.signs)}
         self.S = len(self.signs)  # boundary pseudo-sign index
         self.seed = seed
         self.order = lm.order
-        self.table = lm.logp3 if lm.order == 3 else lm.logp2
+        if word_signs and not channel:
+            raise ValueError("word_signs needs the channel term")
+        # Since 0.11 a sign may also be given the value "word-sign" (no sound value); see
+        # word_sign_table. Without it, a word-sign can only be forced onto a sound.
+        self.word_signs = word_signs
+        self.units = list(lm.units) + ([WORD_SIGN] if word_signs else [])
+        self.symbols = list(lm.symbols) + ([WORD_SIGN] if word_signs else [])
+        self.index = {u: i for i, u in enumerate(self.symbols)}
+        self.V = len(self.symbols)
+        self.B = lm.B
+        self.W = self.index.get(WORD_SIGN)
+        if word_signs:
+            self.table = word_sign_table(lm, getattr(lm, "word_lm", None))
+        else:
+            self.table = lm.logp3 if lm.order == 3 else lm.logp2
 
     # ------------------------------------------------------------------
     def _lp(self, key: np.ndarray, grams: np.ndarray) -> np.ndarray:
@@ -102,30 +186,62 @@ class SubstitutionSolver:
         c_eval = nt.sign_counts
         k = key[: self.S]
         if fit_counts is None:
-            tot = np.bincount(k, weights=c_eval, minlength=self.lm.V)
+            tot = np.bincount(k, weights=c_eval, minlength=self.V)
             nz = c_eval > 0
             return float((c_eval[nz] * np.log(c_eval[nz])).sum() - (tot[tot > 0] * np.log(tot[tot > 0])).sum())
-        n_u = np.bincount(k, minlength=self.lm.V)
-        tot = np.bincount(k, weights=fit_counts, minlength=self.lm.V)
+        n_u = np.bincount(k, minlength=self.V)
+        tot = np.bincount(k, weights=fit_counts, minlength=self.V)
         p = (fit_counts + smoothing) / (tot[k] + smoothing * n_u[k])
         return float((c_eval * np.log(p)).sum())
+
+    def word_sign_ll(self, key: np.ndarray, nt: NgramTable, fit_counts: np.ndarray | None = None) -> float:
+        """Log-probability of where word-signs stand, summed over the cipher.
+
+        Two parts, both zero for a key without word-signs during fitting (such keys
+        score as before 0.11):
+
+        * each event (sign token or boundary) is a word-sign with probability pi, else
+          a sound unit or boundary that the language model predicts;
+        * after a word-sign, the word ends with probability q, else it goes on.
+
+        With ``fit_counts`` None, pi and q are maximum-likelihood estimates on ``nt``
+        itself; otherwise they come from the fitting data (add-half smoothing), for
+        held-out scoring. Fitting q, rather than fixing it, keeps the model honest both
+        ways: a boundary after a word-sign is never free (reading every sign as a
+        word-sign must still predict where words end, so it cannot fit scrambled text as
+        well as real text), and a script whose word-signs stand alone pays little for it.
+        """
+        if not self.word_signs:
+            return 0.0
+        c, e = nt.sign_counts, nt.end_counts
+        is_w = key[: self.S] == self.W
+        n, cw, ew = float(nt.events), float(c[is_w].sum()), float(e[is_w].sum())
+        if fit_counts is None:
+            return (_xlogx(cw) + _xlogx(n - cw) - _xlogx(n)
+                    + _xlogx(ew) + _xlogx(cw - ew) - _xlogx(cw))
+        nf = float(self.fit_events if self.fit_events is not None else fit_counts.sum())
+        fw = float(fit_counts[is_w].sum())
+        fe = float(self.fit_end_counts[is_w].sum()) if self.fit_end_counts is not None else fw / 2
+        pi = (fw + 0.5) / (nf + 1.0)
+        q = (fe + 0.5) / (fw + 1.0)
+        return cw * math.log(pi) + (n - cw) * math.log1p(-pi) + ew * math.log(q) + (cw - ew) * math.log1p(-q)
 
     def score(self, key: np.ndarray, nt: NgramTable, held_out: bool = False) -> float:
         lm_part = float((nt.counts * self._lp(key, nt.grams)).sum()) if len(nt.counts) else 0.0
         fit = self.fit_counts if held_out else None
         if held_out and fit is None:
             raise ValueError("held-out scoring needs fit_counts; call solve() or set fit_counts first")
-        return lm_part + self.channel_ll(key, nt, fit)
+        return lm_part + self.channel_ll(key, nt, fit) + self.word_sign_ll(key, nt, fit)
 
     def key_array(self, mapping: dict[str, str]) -> np.ndarray:
-        k = np.full(self.S + 1, self.lm.B, dtype=np.int64)
+        k = np.full(self.S + 1, self.B, dtype=np.int64)
         for s, u in mapping.items():
             if s in self.sign_index:
-                k[self.sign_index[s]] = self.lm.index[u]
+                k[self.sign_index[s]] = self.index[u]
         return k
 
     def key_dict(self, key: np.ndarray) -> dict[str, str]:
-        return {s: self.lm.symbols[key[i]] for i, s in enumerate(self.signs)}
+        return {s: self.symbols[key[i]] for i, s in enumerate(self.signs)}
 
     def table_for(self, cipher: CipherText) -> NgramTable:
         return NgramTable(cipher, self.sign_index, self.S, self.order)
@@ -135,16 +251,16 @@ class SubstitutionSolver:
         """Baseline: match the sign frequency ranking to the unit frequency ranking."""
         sf = Counter(s for u in cipher.units for s in u if s is not None)
         signs_ranked = sorted(self.signs, key=lambda s: (-sf.get(s, 0), s))
-        units_ranked = sorted(self.lm.units, key=lambda u: (-unit_freq.get(u, 0), u))
-        key = np.full(self.S + 1, self.lm.B, dtype=np.int64)
+        units_ranked = sorted(self.units, key=lambda u: (-unit_freq.get(u, 0), u))
+        key = np.full(self.S + 1, self.B, dtype=np.int64)
         for r, s in enumerate(signs_ranked):
-            key[self.sign_index[s]] = self.lm.index[units_ranked[min(r, len(units_ranked) - 1)]]
+            key[self.sign_index[s]] = self.index[units_ranked[min(r, len(units_ranked) - 1)]]
         return key
 
     def random_key(self, rng: random.Random) -> np.ndarray:
-        key = np.full(self.S + 1, self.lm.B, dtype=np.int64)
+        key = np.full(self.S + 1, self.B, dtype=np.int64)
         for i in range(self.S):
-            key[i] = self.lm.index[rng.choice(self.lm.units)]
+            key[i] = self.index[rng.choice(self.units)]
         return key
 
     def anneal(self, nt: NgramTable, init: np.ndarray, rng: random.Random, iters: int,
@@ -153,17 +269,28 @@ class SubstitutionSolver:
         free = [i for i in range(self.S) if not locked or i not in locked]
         if not free:
             return key, self.score(key, nt)
-        U = [self.lm.index[u] for u in self.lm.units]
+        U = [self.index[u] for u in self.units]
         cur = self.score(key, nt)
         # Incremental channel term: it depends on unit totals C_u only, via -C_u log C_u.
         cnt = nt.sign_counts
-        tot = np.bincount(key[: self.S], weights=cnt, minlength=self.lm.V) if self.channel else None
+        tot = np.bincount(key[: self.S], weights=cnt, minlength=self.V) if self.channel else None
         xlogx = lambda x: x * math.log(x) if x > 0 else 0.0
 
-        def ch_delta(changes: dict[int, float]) -> float:
+        n_ev = float(nt.events)
+        W = self.W
+        ends = nt.end_counts
+        e_w = [float(ends[key[: self.S] == W].sum())] if W is not None else [0.0]
+
+        def ws_ll(cw: float, ew: float) -> float:  # see word_sign_ll
+            return xlogx(n_ev - cw) + xlogx(ew) + xlogx(cw - ew)  # up to a constant
+
+        def ch_delta(changes: dict[int, float], end_change: float = 0.0) -> float:
             if not self.channel:
                 return 0.0
-            return -sum(xlogx(tot[u] + d) - xlogx(tot[u]) for u, d in changes.items())
+            d = -sum(xlogx(tot[u] + du) - xlogx(tot[u]) for u, du in changes.items())
+            if W is not None and W in changes:
+                d += ws_ll(tot[W] + changes[W], e_w[0] + end_change) - ws_ll(tot[W], e_w[0])
+            return d
         best, best_key = cur, key.copy()
         for it in range(iters):
             t = t_start * (t_end / t_start) ** (it / max(1, iters - 1))
@@ -178,9 +305,11 @@ class SubstitutionSolver:
                 key[i] = new
                 after = float((nt.counts[idx] * self._lp(key, nt.grams[idx])).sum())
                 chg = {int(old): -cnt[i], int(new): cnt[i]}
-                delta = after - before + ch_delta(chg)
+                de = float(ends[i]) * (int(new == W) - int(old == W)) if W is not None else 0.0
+                delta = after - before + ch_delta(chg, de)
                 if delta >= 0 or rng.random() < math.exp(delta / t):
                     cur += delta
+                    e_w[0] += de
                     if self.channel:
                         tot[old] -= cnt[i]
                         tot[new] += cnt[i]
@@ -196,9 +325,12 @@ class SubstitutionSolver:
                 key[i], key[j] = key[j], key[i]
                 after = float((nt.counts[idx] * self._lp(key, nt.grams[idx])).sum())
                 d_ab = cnt[j] - cnt[i]
-                delta = after - before + ch_delta({a: d_ab, b: -d_ab})
+                # sign j takes a's value, sign i takes b's value
+                de = float((ends[j] - ends[i]) * int(a == W) + (ends[i] - ends[j]) * int(b == W)) if W is not None else 0.0
+                delta = after - before + ch_delta({a: d_ab, b: -d_ab}, de)
                 if delta >= 0 or rng.random() < math.exp(delta / t):
                     cur += delta
+                    e_w[0] += de
                     if self.channel:
                         tot[a] += d_ab
                         tot[b] -= d_ab
@@ -218,6 +350,8 @@ class SubstitutionSolver:
         """
         nt = self.table_for(dev)
         self.fit_counts = nt.sign_counts.copy()
+        self.fit_events = nt.events
+        self.fit_end_counts = nt.end_counts.copy()
         scale = max(nt.events, 1.0) / 1000.0
         lock_idx = {self.sign_index[s] for s in (locked or {}) if s in self.sign_index}
         results = []
@@ -234,7 +368,7 @@ class SubstitutionSolver:
             if locked:
                 for s, u in locked.items():
                     if s in self.sign_index:
-                        init[self.sign_index[s]] = self.lm.index[u]
+                        init[self.sign_index[s]] = self.index[u]
             key, sc = self.anneal(nt, init, rng, iters, t_start * scale, t_end * scale, lock_idx)
             results.append((key, sc))
         return sorted(results, key=lambda kv: -kv[1])
@@ -253,13 +387,14 @@ def sign_margins(solver: SubstitutionSolver, key: np.ndarray, nt: NgramTable,
     probabilities.
     """
     out: dict[str, dict] = {}
-    U = [solver.lm.index[u] for u in solver.lm.units]
+    U = [solver.index[u] for u in solver.units]
     k = key.copy()
     held_out = solver.fit_counts is not None and not np.array_equal(nt.sign_counts, solver.fit_counts)
     fit = solver.fit_counts if held_out else None
 
     def local(idx):
-        return float((nt.counts[idx] * solver._lp(k, nt.grams[idx])).sum()) + solver.channel_ll(k, nt, fit)
+        return (float((nt.counts[idx] * solver._lp(k, nt.grams[idx])).sum()) + solver.channel_ll(k, nt, fit)
+                + solver.word_sign_ll(k, nt, fit))
 
     swap_deficit = np.full((solver.S, solver.S), np.inf)
     if swaps:
@@ -282,14 +417,14 @@ def sign_margins(solver: SubstitutionSolver, key: np.ndarray, nt: NgramTable,
             if u == orig:
                 continue
             k[i] = u
-            alts.append((solver.lm.symbols[u], cur - local(idx), "reassign"))
+            alts.append((solver.symbols[u], cur - local(idx), "reassign"))
         k[i] = orig
         if swaps and solver.S > 1:
             j = int(np.argmin(swap_deficit[i]))
             if np.isfinite(swap_deficit[i, j]):
-                alts.append((solver.lm.symbols[k[j]], float(swap_deficit[i, j]), f"swap with {solver.signs[j]}"))
+                alts.append((solver.symbols[k[j]], float(swap_deficit[i, j]), f"swap with {solver.signs[j]}"))
         alts.sort(key=lambda a: a[1])
-        out[s] = {"value": solver.lm.symbols[orig], "margin": alts[0][1] if alts else float("inf"),
+        out[s] = {"value": solver.symbols[orig], "margin": alts[0][1] if alts else float("inf"),
                   "alternatives": [{"value": v, "deficit": d, "move": m} for v, d, m in alts[:top_k]],
                   "occurrences": int(sum(nt.counts[j] for j in idx))}
     return out
@@ -327,6 +462,8 @@ def to_hypothesis(solver: SubstitutionSolver, key: np.ndarray, scores: dict[str,
         sign_values={s: [u] for s, u in kd.items()},
         assumptions=[
             f"script uses the '{script_type}' spelling convention",
+            ("each sign has exactly one value: a sound unit or 'word-sign' (a whole word, no sound value); "
+             "no polyvalence or determinatives") if solver.word_signs else
             "each sign has exactly one value (no polyvalence, logograms or determinatives)",
             "the cipher text is in the reference language",
             "reading order as stored",
