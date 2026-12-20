@@ -67,6 +67,11 @@ its texts are very short. Reading with the right language: 250 tokens
 scripts are not read at any size up to about 20,000 tokens: the limit is the
 handling of word-signs, not the amount of text.
 
+Status (0.11.0, same frozen set): a sign may be read as a word-sign. Large
+logo-syllabic scripts with word dividers are read and claimed from about 2,000
+tokens (two of three seeds above that); claimed sound signs 98.6% right; all
+controls claim nothing. Very short texts without dividers are still not read.
+
 ## M5. Unknown script type and spelling (blind levels 2 and 3)
 
 - Cipher-side likelihood that is comparable across script types and spelling conventions.
@@ -93,7 +98,8 @@ conventions are tried; nothing is calibrated on real scripts.
 ## M6. Mixed systems and morphology
 
 - Mixture keys: polyvalent signs, logograms, determinatives, numerals, with a
-  description-length penalty.
+  description-length penalty. Done in part (0.11): a sign may be a word-sign
+  with no sound value; which word it writes is not inferred.
 - Unsupervised segmentation when dividers are absent; suffix-paradigm grids
   inferred from sign co-variation, without assuming a language.
 - Reading-direction inference from positional asymmetries.

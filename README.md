@@ -9,7 +9,7 @@ held-out evidence, and say plainly when the evidence is not enough.
 
 ## Status
 
-Version 0.10. What works today:
+Version 0.11. What works today:
 
 - **Corpus layer**: a universal inscription schema (nested segments, explicit
   reading orders, damaged/missing/uncertain signs, alternatives, spatial boxes,
@@ -42,11 +42,16 @@ Version 0.10. What works today:
   Both are trained and tested on synthetic scripts only; see
   [docs/BENCHMARKS.md](docs/BENCHMARKS.md) for where they fail.
 
+Since 0.11 a sign may be read as a *word-sign* (a whole word with no sound
+value), so scripts that mix word-signs with sound signs can be read.
+
 How much text each kind of script needs (sign tokens, from a frozen held-out
-set): about 250 to read an alphabetic script, 1,000 a consonantal one and
-4,000 a syllabary when the language is known; scripts with a few hundred
-word-signs are recognised from 2,000 to 4,000 tokens but not yet read at any
-size (docs/BENCHMARKS.md).
+set): about 250 to read an alphabetic script and 1,000 a consonantal one or a
+syllabary when the language is known. A script with a few hundred word-signs
+and word dividers is recognised and starts to be read at about 2,000 tokens
+(every seed at 2,000, two of three above). Very short texts without dividers
+are recognised from about 4,000 tokens but still not read reliably at any size
+measured (docs/BENCHMARKS.md).
 
 Historical corpora are not included. See [docs/ROADMAP.md](docs/ROADMAP.md).
 Results count only on held-out cases, frozen before the change they judge:
