@@ -43,9 +43,21 @@ def reference_lm(ref: list[list[list[str]]], params: dict, vocab: list[str] | No
 
 def fit_and_score(dev: CipherText, val: CipherText, lm: NgramLM, unit_freq: dict[str, int], params: dict,
                   seed: int) -> dict[str, Any]:
-    solver = SubstitutionSolver(lm, dev.signs(), seed=seed, word_signs=params.get("word_signs", False))
-    results = solver.solve(dev, restarts=params["restarts"], iters=params["iters"],
-                           t_start=params["t_start"], t_end=params["t_end"], unit_freq=unit_freq)
+    solver = SubstitutionSolver(lm, dev.signs(), seed=seed, word_signs=params.get("word_signs", False),
+                                moves=params.get("moves", "proposals"))
+    # Since 0.13 the first restarts are run as a batch of their own, as many as every null and
+    # decoy fit gets (comparison_restarts), and the held-out score of the best of that batch is
+    # kept as "val_ll_per_event_matched". The null and decoy tests compare the cipher with that
+    # score, so both sides of each comparison get the same search; see run(). The later
+    # restarts have the same seeds as before, so the fit itself does not change.
+    n_cmp = min(params["restarts"], comparison_restarts(params))
+    first = solver.solve(dev, restarts=n_cmp, iters=params["iters"], t_start=params["t_start"],
+                         t_end=params["t_end"], unit_freq=unit_freq)
+    results = first
+    if params["restarts"] > n_cmp:
+        results = sorted(first + solver.solve(dev, restarts=params["restarts"] - n_cmp, iters=params["iters"],
+                                              t_start=params["t_start"], t_end=params["t_end"],
+                                              unit_freq=unit_freq, first_restart=n_cmp), key=lambda kv: -kv[1])
     nt_dev, nt_val = solver.table_for(dev), solver.table_for(val)
     tol = params.get("convergence_tolerance", 0.005)
     conv = converged(results, nt_dev.events, tol)
@@ -72,6 +84,7 @@ def fit_and_score(dev: CipherText, val: CipherText, lm: NgramLM, unit_freq: dict
         "scores": {
             "dev_ll_per_event": per(best_dev, nt_dev),
             "val_ll_per_event": per(solver.score(best_key, nt_val, held_out=True), nt_val),
+            "val_ll_per_event_matched": per(solver.score(first[0][0], nt_val, held_out=True), nt_val),
             "freq_baseline_val_ll_per_event": per(solver.score(freq_key, nt_val, held_out=True), nt_val),
             "random_baseline_val_ll_per_event": per(solver.score(rand_key, nt_val, held_out=True), nt_val),
             "val_events": nt_val.events,
@@ -79,6 +92,28 @@ def fit_and_score(dev: CipherText, val: CipherText, lm: NgramLM, unit_freq: dict
         "stability": stability(conv, solver.S),
         "n_converged": len(conv),
     }
+
+
+def comparison_restarts(params: dict) -> int:
+    """Restarts given to every null and decoy fit (no adaptive search for comparison fits)."""
+    return max(2, params["restarts"] // 2)
+
+
+def observed_score(res: dict, params: dict) -> float:
+    """The cipher's held-out score as the null and decoy tests compare it.
+
+    Since 0.13 (``matched_search``): the best of the first ``comparison_restarts`` restarts,
+    the same search each null and decoy fit gets. Before, the cipher's score was the best of
+    up to three times the restarts (adaptive search) against the best of half the restarts
+    for each comparison fit. With a search whose restarts end far apart (large sign
+    inventories, little text), the extra restarts alone lifted the cipher above every
+    comparison: on a development control (a random sign chain, no language) the
+    consonant-only reading beat all 19 shuffled copies and all 19 decoy languages by less
+    than 0.01 nats per event.
+    """
+    if params.get("matched_search", False):
+        return res["scores"]["val_ll_per_event_matched"]
+    return res["scores"]["val_ll_per_event"]
 
 
 def decoy_reference(ref: list[list[list[str]]], seed: int) -> list[list[list[str]]]:
@@ -161,7 +196,7 @@ def decoy_test(dev: CipherText, val: CipherText, ref: list[list[list[str]]], lm:
         dref = _reference_units(dtexts, params["use_dividers"])
         dlm = reference_lm(dtexts, params, vocab=lm.units)
         dfreq = Counter(u for t in dref for u in t)
-        nparams = dict(params, restarts=max(2, params["restarts"] // 2), max_restarts=0)  # no adaptive search for comparison fits
+        nparams = dict(params, restarts=comparison_restarts(params), max_restarts=0)  # no adaptive search for comparison fits
         r = fit_and_score(dev, val, dlm, dfreq, nparams, seed + 2000 + j)
         vals.append(r["scores"]["val_ll_per_event"])
         k += vals[-1] >= observed
@@ -202,7 +237,7 @@ def null_test(dev: CipherText, val: CipherText, lm: NgramLM, unit_freq: dict[str
         else:
             sd = CipherText(units=surrogate(dev.units, null_kind, rng))
             sv = CipherText(units=surrogate(val.units, null_kind, rng))
-        nparams = dict(params, restarts=max(2, params["restarts"] // 2), max_restarts=0)  # no adaptive search for comparison fits
+        nparams = dict(params, restarts=comparison_restarts(params), max_restarts=0)  # no adaptive search for comparison fits
         r = fit_and_score(sd, sv, lm, unit_freq, nparams, seed + 1000 + j)
         vals.append(r["scores"]["val_ll_per_event"])
         k += vals[-1] >= observed
@@ -390,7 +425,7 @@ def infer_orthography(solver_dir: Path, dev: CipherText, val: CipherText, params
     chosen, screens = None, {}
     if params.get("decoy_runs", 19) and 1 / (params.get("decoy_runs", 19) + 1) <= alpha:
         for r in rows:
-            obs = r["res"]["scores"]["val_ll_per_event"]
+            obs = observed_score(r["res"], params)
             t = decoy_test(dev, val, r["ref"], r["lm"], params, seed, obs, early_stop=True,
                            phonemes=data["texts"], spelling=Spelling.preset(r["hypothesis"]), vowels=data["vowels"])
             scr = {"p_decoy": t["p"], "decoys_run": len(t["values"])}
@@ -490,7 +525,7 @@ def run(solver_dir: Path, out_dir: Path) -> dict[str, Any]:
     # positive verdict needs more than sequential regularity: non-linguistic
     # systems with strong local structure must not pass.
     null_kind = params.get("null_kind", "pairs_exact")
-    obs = main["scores"]["val_ll_per_event"]
+    obs = observed_score(main, params)
     if screened is not None and screened.get("null") is not None:
         null_vals = screened["null"]["values"]
     else:

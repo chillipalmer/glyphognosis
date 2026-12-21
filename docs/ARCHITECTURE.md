@@ -320,6 +320,42 @@ true one, by score as well as accuracy. The order in which signs are searched
 is the only change; the score is the same, and it applies to every script,
 spelling hypothesis, null fit and decoy fit alike.
 
+### Heat-bath search (0.13)
+
+Each step of the search now gives one sign a value drawn from *all* its
+values (every unit, and word-sign where allowed), with probability in
+proportion to exp(change in score / temperature), the other signs held fixed.
+Signs are visited in random order, sweep after sweep, on the same falling
+temperature schedule. Up to 0.12 a step proposed one random value (or a swap
+of two signs' values) and accepted or rejected it. A heat-bath step costs
+about six proposal steps, so it gets a sixth of the steps
+(`heat_bath_share`); the time spent is about the same. The score is
+unchanged.
+
+Why: in a syllabary of a hundred values, a sign was offered its right value
+about once in a hundred steps, and in a small corpus most of those offers
+came while other signs were still wrong. On development cases (syllabaries
+of 80 to 120 signs, under 1,000 tokens to fit) the proposal search stopped at
+keys reading about a sixth of the signs right and scoring far below the true
+key; the consonant-only reading, with five times fewer values, was searched
+better and fitted held-out text better, so the wrong kind of spelling was
+chosen. Nothing here depends on the script. `moves: proposals` gives the
+search before 0.13.
+
+### Equal search on both sides of a test (0.13)
+
+The null and decoy tests compare the cipher's held-out score with the scores
+of the same pipeline on shuffled copies and decoy languages. Each comparison
+fit gets half the restarts and no extra restarts; the cipher's own fit gets up
+to three times the restarts when they disagree. Since 0.13 the cipher's score
+in these two tests is that of the best of its first restarts, as many as each
+comparison fit gets (`matched_search`); the reading itself still comes from
+all restarts. When restarts end far apart, the extra restarts alone could lift
+the cipher above every comparison: on a development control (a random sign
+chain, no language), the consonant-only reading beat all 19 shuffled copies
+and all 19 decoy languages by under 0.01 nats per event. With equal search it
+does not.
+
 ## Hypothesis schema
 
 `hypotheses.model.Hypothesis` records script type, direction, language, sign

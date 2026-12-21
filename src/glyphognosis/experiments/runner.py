@@ -61,6 +61,8 @@ class ExperimentConfig:
     equivalence_tolerance: float = 0.01
     split: tuple[float, float, float] = (0.6, 0.2, 0.2)
     infer_orthography: bool = False  # blind level 2: the solver must choose the spelling convention itself
+    moves: str = "heat_bath"  # search moves (0.13); "proposals" = 0.12 and earlier, see SubstitutionSolver
+    matched_search: bool = True  # 0.13: null/decoy tests compare equal search budgets; see solver_phase.observed_score
     word_signs: bool = True  # since 0.11: a sign may be read as a word-sign (no sound value); False = 0.10 behaviour
     spelling_search: bool = False  # experimental (0.10): also search the spelling family; not safe yet, see BENCHMARKS.md
     reference: dict[str, Any] = field(default_factory=dict)  # {} same language; {"divergence": d}; {"unrelated": True}
@@ -151,7 +153,8 @@ def run_experiment(cfg: ExperimentConfig, run_dir: str | Path) -> dict[str, Any]
         "max_restarts": cfg.max_restarts or 3 * cfg.restarts,
         "margin_split": cfg.margin_split, "equivalence_tolerance": cfg.equivalence_tolerance,
         "spelling_search": cfg.spelling_search, "word_signs": cfg.word_signs,
-        "null_pooled": cfg.null_pooled,
+        "null_pooled": cfg.null_pooled, "moves": cfg.moves,
+        "matched_search": cfg.matched_search,
     }
     (solver_dir / "params.json").write_text(json.dumps(params, indent=1))
 

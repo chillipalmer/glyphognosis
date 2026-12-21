@@ -30,6 +30,14 @@ def _xlogx(x: float) -> float:
     return x * math.log(x) if x > 0 else 0.0
 
 
+def _xlogx_v(x: np.ndarray) -> np.ndarray:
+    x = np.asarray(x, dtype=float)
+    out = np.zeros_like(x)
+    nz = x > 0
+    out[nz] = x[nz] * np.log(x[nz])
+    return out
+
+
 @dataclass
 class CipherText:
     """Cipher sign sequences split at true boundaries (inscription edges, attested dividers)."""
@@ -134,7 +142,7 @@ def word_sign_table(lm: NgramLM, edges: NgramLM | None = None) -> np.ndarray:
 
 class SubstitutionSolver:
     def __init__(self, lm: NgramLM, sign_inventory: Sequence[str], seed: int = 0, channel: bool = True,
-                 word_signs: bool = False):
+                 word_signs: bool = False, moves: str = "proposals", heat_bath_share: float = 1 / 6):
         self.lm = lm
         # channel=True scores log P(cipher) = log P(plain) + log P(signs | units), where
         # P(sign | unit) is the share of the unit's tokens written with that sign. Without
@@ -156,6 +164,17 @@ class SubstitutionSolver:
         # word_sign_table. Without it, a word-sign can only be forced onto a sound.
         self.word_signs = word_signs
         self.tiered = word_signs  # frequent-signs-first search (0.12); see sign_tiers
+        # Search moves (0.13): "proposals" proposes one random value (or a swap) per step
+        # and accepts or rejects it; "heat_bath" gives one sign per step a value drawn from
+        # all its values at once, in proportion to exp(score change / temperature). A step
+        # of the second kind costs about as much as six of the first, so it gets
+        # heat_bath_share of the steps. See anneal_heat_bath.
+        if moves not in ("proposals", "heat_bath"):
+            raise ValueError(f"unknown moves {moves!r}")
+        if moves == "heat_bath" and not channel:
+            raise ValueError("heat_bath moves need the channel term")
+        self.moves = moves
+        self.heat_bath_share = heat_bath_share
         self.units = list(lm.units) + ([WORD_SIGN] if word_signs else [])
         self.symbols = list(lm.symbols) + ([WORD_SIGN] if word_signs else [])
         self.index = {u: i for i, u in enumerate(self.symbols)}
@@ -341,6 +360,93 @@ class SubstitutionSolver:
                 best, best_key = cur, key.copy()
         return best_key, self.score(best_key, nt)
 
+    def anneal_heat_bath(self, nt: NgramTable, init: np.ndarray, rng: random.Random, steps: int,
+                         t_start: float, t_end: float, locked: set[int] | None = None) -> tuple[np.ndarray, float]:
+        """Anneal by full conditionals (a heat bath), the search used since 0.13.
+
+        Signs are visited in random order, sweep after sweep. At each step one sign's value is
+        drawn from *all* values (every unit, and word-sign if allowed) with probability in
+        proportion to exp(change in score / temperature), the other signs held fixed. The score
+        is the same as in ``anneal`` (language model, channel and word-sign terms), and the
+        temperature falls on the same geometric schedule.
+
+        Why: with one random value proposed per step, a sign in a syllabary of a hundred values
+        is offered its right value about once in a hundred steps, and in a small corpus most of
+        those offers come while other signs are still wrong. On development cases of
+        syllabaries with 80 to 120 signs and under 1,000 tokens of fitting text, the
+        proposal search stopped at keys reading about a sixth of the signs right, scoring far
+        below the true key; the consonant-only reading, with five times fewer values, was
+        searched better and fitted held-out text better, so the wrong kind of spelling was
+        chosen. Nothing here depends on the script: it is how each step picks a value.
+        """
+        key = init.copy()
+        lock = locked or set()
+        free = [i for i in range(self.S) if i not in lock]
+        if not free or steps <= 0:
+            return key, self.score(key, nt)
+        U = np.array([self.index[u] for u in self.units], dtype=np.int64)
+        cnt, ends = nt.sign_counts, nt.end_counts
+        tot = np.bincount(key[: self.S], weights=cnt, minlength=self.V).astype(float)
+        W = self.W
+        n_ev = float(nt.events)
+        e_w = float(ends[key[: self.S] == W].sum()) if W is not None else 0.0
+        is_w = U == W if W is not None else np.zeros(len(U), dtype=bool)
+
+        def ws_ll(cw, ew):  # see word_sign_ll; up to a constant, as in anneal
+            return _xlogx_v(n_ev - cw) + _xlogx_v(ew) + _xlogx_v(cw - ew)
+
+        nrng = np.random.default_rng(rng.randrange(2 ** 32))
+        cur = self.score(key, nt)
+        best, best_key = cur, key.copy()
+        order: list[int] = []
+        for step in range(steps):
+            if not order:
+                order = free[:]
+                rng.shuffle(order)
+            i = order.pop()
+            t = t_start * (t_end / t_start) ** (step / max(1, steps - 1))
+            idx = nt.by_sign[i]
+            G, c = nt.grams[idx], nt.counts[idx]
+            M = np.where((G == i)[None], U[:, None, None], key[G][None])
+            lp = self.table[M[..., 0], M[..., 1], M[..., 2]] if self.order == 3 else self.table[M[..., 0], M[..., 1]]
+            lm_v = lp @ c
+            old = int(key[i])
+            ci = float(cnt[i])
+            # channel term: -sum_u C_u log C_u changes for the old and the new value only
+            ch = -(_xlogx_v(tot[old] - ci) - _xlogx_v(tot[old])) - (_xlogx_v(tot[U] + ci) - _xlogx_v(tot[U]))
+            if W is not None:
+                cw = tot[W]
+                ew_i = float(ends[i])
+                new_cw = np.where(is_w, cw + ci, cw) - (ci if old == W else 0.0)
+                new_ew = np.where(is_w, e_w + ew_i, e_w) - (ew_i if old == W else 0.0)
+                ch = ch + np.where(is_w | (old == W), ws_ll(new_cw, new_ew) - ws_ll(cw, e_w), 0.0)
+            j_old = int(np.nonzero(U == old)[0][0])
+            ch[j_old] = 0.0
+            delta = lm_v - lm_v[j_old] + ch
+            z = delta / t
+            z -= z.max()
+            p = np.exp(z)
+            j = int(nrng.choice(len(U), p=p / p.sum()))
+            new = int(U[j])
+            if new != old:
+                cur += float(delta[j])
+                if W is not None:
+                    e_w += float(ends[i]) * (int(new == W) - int(old == W))
+                tot[old] -= ci
+                tot[new] += ci
+                key[i] = new
+                if cur > best:
+                    best, best_key = cur, key.copy()
+        self.last_tracked = (key.copy(), cur)  # the running score, for tests of the incremental terms
+        return best_key, self.score(best_key, nt)
+
+    def _anneal(self, nt: NgramTable, init: np.ndarray, rng: random.Random, iters: int,
+                t_start: float, t_end: float, locked: set[int] | None = None) -> tuple[np.ndarray, float]:
+        if self.moves == "heat_bath":
+            return self.anneal_heat_bath(nt, init, rng, max(1, int(round(iters * self.heat_bath_share))),
+                                         t_start, t_end, locked)
+        return self.anneal(nt, init, rng, iters, t_start, t_end, locked)
+
     def sign_tiers(self, nt: NgramTable) -> list[set[int]]:
         """Signs held as word-signs at each stage of a frequent-signs-first search.
 
@@ -400,9 +506,9 @@ class SubstitutionSolver:
             for i in tiers[0]:  # signs outside the first tier start (and stay) as word-signs
                 if i not in lock_idx:
                     init[i] = self.W
-            key, sc = self.anneal(nt, init, rng, iters, t_start * scale, t_end * scale, lock_idx | tiers[0])
+            key, sc = self._anneal(nt, init, rng, iters, t_start * scale, t_end * scale, lock_idx | tiers[0])
             for held in tiers[1:]:
-                key, sc = self.anneal(nt, key, rng, max(1, iters // 2), t_start * scale / 30, t_end * scale,
+                key, sc = self._anneal(nt, key, rng, max(1, iters // 2), t_start * scale / 30, t_end * scale,
                                       lock_idx | held)
             results.append((key, sc))
         return sorted(results, key=lambda kv: -kv[1])
