@@ -22,5 +22,9 @@
  "spelling-choice-v1": {
   "sha256": "ea2f9cdec2611c7a83d020a27a48f0d17c3a66d08c1843acc18d493aa96af3b1",
   "file": "spelling-choice-v1.json"
+ },
+ "small-corpora-v1": {
+  "sha256": "fb45b4e696c5256b27cb9c871b9c9485da98fcfad708bdb3ac5870d2ac90c0f4",
+  "file": "small-corpora-v1.json"
  }
 }

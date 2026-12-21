@@ -3,6 +3,7 @@
     python benchmarks/requirements.py draw text-requirements-v1          # write the frozen set (never overwrites)
     python benchmarks/requirements.py draw short-undivided-v1            # short texts without dividers (0.12)
     python benchmarks/requirements.py draw spelling-choice-v1            # choosing the kind of spelling (0.13)
+    python benchmarks/requirements.py draw small-corpora-v1              # complete readings from small corpora (0.14)
     python benchmarks/frozen.py register text-requirements-v1            # record its SHA-256, then commit
     python benchmarks/requirements.py run text-requirements-v1 OUT [--workers 4] [--stages type read related controls]
     python benchmarks/requirements.py report text-requirements-v1 OUT    # tables from OUT/rows.jsonl
@@ -301,8 +302,101 @@ def draw_spelling_choice_v1() -> dict:
     }
 
 
+# Complete readings from small corpora (small-corpora-v1, frozen 2026-12-21, before 0.14).
+# The earlier rule "read" also passes a *partial* verdict that claims nothing. Here a case
+# passes only when the reading is complete: the verdict is consistent (independent searches
+# agree) and signs are claimed and right. The old rule is reported beside it. Sizes stop at
+# 4,000 tokens; large syllabaries get more seeds. Consonant-only and one-per-sound scripts
+# and syllabaries with word-signs are included to show regressions, and there are more
+# controls than before, at small sizes, because a change that makes searches agree more
+# easily could also make them agree on nothing. Each language is checked at drawing time to
+# have enough distinct stems (one case of spelling-choice-v1 crashed in the generator).
+SMALL_FAMILIES = {
+    "syllabic": (CHOICE_FAMILIES["syllabic"], 3),
+    "syllabic_short": (CHOICE_FAMILIES["syllabic_short"], 3),
+    "syllabic_rich": (CHOICE_FAMILIES["syllabic_rich"], 4),
+    "syllabic_rich_short": (CHOICE_FAMILIES["syllabic_rich_short"], 4),
+    "logosyllabic_short": (CHOICE_FAMILIES["logosyllabic_short"], 2),
+    "consonantal_rich_short": (CHOICE_FAMILIES["consonantal_rich_short"], 3),
+    "alphabetic_short": (CHOICE_FAMILIES["alphabetic_short"], 3),
+}
+SMALL_SIZES = [500, 1000, 2000, 4000]
+
+
+def _checked_language(rng: random.Random, fam: dict, seed: int) -> dict:
+    """A language for ``fam`` that the generator can build with this seed (redrawn until it can)."""
+    from glyphognosis.synth.language import LanguageConfig, SyntheticLanguage
+
+    while True:
+        lang = _language(rng, fam)
+        if "inventory" in fam:
+            (c_lo, c_hi), (v_lo, v_hi) = fam["inventory"]
+            lang.update(n_consonants=rng.randint(c_lo, c_hi), n_vowels=rng.randint(v_lo, v_hi))
+        try:
+            for s in (seed, seed + 5000):  # the second seed is the unrelated reference of the controls
+                SyntheticLanguage(LanguageConfig(seed=s, **{k: tuple(v) if isinstance(v, list) else v
+                                                            for k, v in lang.items()}))
+            return lang
+        except ValueError:
+            continue
+
+
+def draw_small_corpora_v1() -> dict:
+    rng = random.Random("frozen-small-corpora-v1")
+    seeds = iter(range(HELD_OUT_SEED_BASE + 11000, HELD_OUT_SEED_BASE + 12000))
+    cases = []
+    for fname, (fam, n_seeds) in SMALL_FAMILIES.items():
+        for size in SMALL_SIZES:
+            for k in range(n_seeds):
+                s = next(seeds)
+                c = {"id": f"read-{fname}-t{size}-{k}", "stage": "read", "family": fname, "tokens": size,
+                     "seed": s, "expect": "complete", "language": _checked_language(rng, fam, s),
+                     "script": _script(rng, fam), "iters": fam["iters"]}
+                if fam.get("words") == (1, 3):
+                    c["settings"] = {"n_reference_texts": 6750}
+                cases.append(c)
+    for size, shape in ((500, "syllabic_rich_short"), (1000, "syllabic_rich"), (2000, "syllabic_rich_short"),
+                        (4000, "syllabic_rich")):
+        fam = SMALL_FAMILIES[shape][0]
+        extra = {"settings": {"n_reference_texts": 6750}} if fam.get("words") == (1, 3) else {}
+        for name, field in [(c, {"control": c}) for c in CONTROLS.values()] + [
+                ("unrelated", {"reference": {"unrelated": True}})]:
+            s = next(seeds)
+            cases.append({"id": f"controls-{name}-t{size}", "stage": "controls",
+                          "family": "wrong_language" if name == "unrelated" else f"control_{name}",
+                          "tokens": size, "seed": s, "expect": "no_claims", **field,
+                          "language": _checked_language(rng, fam, s), "script": _script(rng, fam),
+                          "iters": 150000, **extra})
+    return {
+        "name": "small-corpora-v1",
+        "frozen_on": "2026-12-21",
+        "purpose": "From corpora of 500 to 4,000 sign tokens, with the spelling withheld, does the solver give a "
+                   "complete reading (independent searches agree, and signs are claimed and right), in particular "
+                   "for syllabaries of 15 to 20 consonants; and do controls of the same sizes stay unread?",
+        "families": {k: v[0]["doc"] for k, v in SMALL_FAMILIES.items()},
+        "defaults": {"n_reference_texts": 3000, "restarts": 6, "null_runs": 19, "decoy_runs": 19,
+                     "infer_orthography": True},
+        "reference_note": "families with texts of one to three words get 6,750 reference texts (about 13,500 "
+                          "words), the others 3,000 texts (case field settings)",
+        "stop_rule": "sizes run in ascending order per stage and family; after two consecutive sizes at which "
+                     "every seed passes, larger sizes are not run and are counted as passed",
+        "pass_rules": {
+            "complete": "verdict is consistent, at least one sign is claimed, at least 80% of sound signs are read "
+                        "right (readings expanded through each side's sound changes; over-merging counts as "
+                        "wrong), and claimed signs are at least 95% right",
+            "no_claims": "no sign value is claimed and the verdict is not consistent",
+        },
+        "reported": {
+            "kind": "for every reading case run: the kind of spelling chosen against the true kind",
+            "read": "for every reading case run: whether it passes the rule 'read' of the earlier sets, which "
+                    "also accepts a partial verdict",
+        },
+        "cases": cases,
+    }
+
+
 DRAWERS = {"text-requirements-v1": draw_text_requirements_v1, "short-undivided-v1": draw_short_undivided_v1,
-           "spelling-choice-v1": draw_spelling_choice_v1}
+           "spelling-choice-v1": draw_spelling_choice_v1, "small-corpora-v1": draw_small_corpora_v1}
 
 # ---------------------------------------------------------------------------
 # running cases
@@ -400,6 +494,8 @@ def run_read_case(args: tuple[dict, dict, str]) -> dict:
         row.update(error=f"{type(e).__name__}: {e}", traceback=traceback.format_exc()[-2000:],
                    verdict="error", claimed=0)
     row["passed"] = judge(case["expect"], row)
+    if case["expect"] == "complete":
+        row["passed_read"] = judge("read", row)  # the rule of the earlier sets, reported only
     return row
 
 
@@ -541,7 +637,7 @@ def report(spec: dict, out: Path) -> str:
             continue
         sizes = sorted({r["tokens"] for r in rr})
         lines += [f"### {title}", "",
-                  "Cell: seeds passing the *read* rule; then median share of sound signs read right, and "
+                  f"Cell: seeds passing the *{rr[0]['expect']}* rule; then median share of sound signs read right, and "
                   "claimed signs (share right). '-' = not run, every seed passed at two smaller sizes.", "",
                   "| family | " + " | ".join(f"{s:,}" for s in sizes) + " | needs |",
                   "|---|" + "---|" * len(sizes) + "---|"]
@@ -562,6 +658,22 @@ def report(spec: dict, out: Path) -> str:
             th = threshold(fr)
             lines.append(f"| {fam} | " + " | ".join(cells) + f" | {f'{th:,}' if th else 'not reached'} |")
         lines += ["", "*needs*: smallest size from which every seed passes at that size and every larger one.", ""]
+    cr = [r for r in rows if r["expect"] == "complete" and not r.get("not_run")]
+    if cr:
+        lines += ["### Verdicts (reading cases run)", "",
+                  "*complete*: the pass rule of this set; *read*: the rule of the earlier sets, which also accepts a "
+                  "partial verdict without claims.", "",
+                  "| family | runs | complete | read | consistent | partial | inconclusive | claimed signs (right) |",
+                  "|---|---|---|---|---|---|---|---|"]
+        for fam in dict.fromkeys(r["family"] for r in cr):
+            g = [r for r in cr if r["family"] == fam]
+            n = lambda v: sum(r["verdict"] == v for r in g)
+            right = sum(round(r["claimed_accuracy"] * r["claimed"]) for r in g
+                        if r.get("claimed") and r.get("claimed_accuracy") is not None)
+            lines.append(f"| {fam} | {len(g)} | {sum(r['passed'] for r in g)} | {sum(r['passed_read'] for r in g)} | "
+                         f"{n('consistent')} | {n('partial')} | {n('inconclusive')} | "
+                         f"{sum(r.get('claimed', 0) for r in g)} ({right}) |")
+        lines.append("")
     kr = [r for r in rows if r["stage"] in ("read", "related") and not r.get("not_run") and r.get("true_spelling")]
     if kr and spec.get("reported", {}).get("kind"):
         kind = lambda h: "none" if h in (None, "none") else KIND_OF.get(h.partition("/")[0], h)
