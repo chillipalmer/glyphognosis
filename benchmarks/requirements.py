@@ -2,6 +2,7 @@
 
     python benchmarks/requirements.py draw text-requirements-v1          # write the frozen set (never overwrites)
     python benchmarks/requirements.py draw short-undivided-v1            # short texts without dividers (0.12)
+    python benchmarks/requirements.py draw spelling-choice-v1            # choosing the kind of spelling (0.13)
     python benchmarks/frozen.py register text-requirements-v1            # record its SHA-256, then commit
     python benchmarks/requirements.py run text-requirements-v1 OUT [--workers 4] [--stages type read related controls]
     python benchmarks/requirements.py report text-requirements-v1 OUT    # tables from OUT/rows.jsonl
@@ -219,7 +220,89 @@ def draw_short_undivided_v1() -> dict:
     }
 
 
-DRAWERS = {"text-requirements-v1": draw_text_requirements_v1, "short-undivided-v1": draw_short_undivided_v1}
+# Choosing the kind of spelling (spelling-choice-v1, frozen 2026-12-21, before 0.13).
+# Every reading case withholds the spelling: the solver must choose between one sign per
+# sound, consonants only, and consonant-vowel syllables. The families mix the conditions
+# under which that choice went wrong before: large sign inventories (a language with many
+# consonants and vowels gives a syllabary of 75 to 120 signs), small corpora, and short
+# texts without dividers. Consonant-only and one-per-sound scripts are included so that a
+# change cannot win by always choosing syllables. Inventory ranges are general parameters
+# of the generator; nothing is modelled on a particular script.
+CHOICE_FAMILIES = {
+    "syllabic": {**FAMILIES["syllabic"]},
+    "syllabic_short": {**SHORT_FAMILIES["syllabic_short"]},
+    "syllabic_rich": {**FAMILIES["syllabic"], "inventory": ((15, 20), (5, 6)),
+                      "doc": "one sign per consonant-vowel syllable, 15 to 20 consonants and 5 or 6 vowels"},
+    "syllabic_rich_short": {**SHORT_FAMILIES["syllabic_short"], "inventory": ((15, 20), (5, 6)),
+                            "doc": "as syllabic_rich; texts of one to three words, no word dividers"},
+    "logosyllabic_short": {**SHORT_FAMILIES["logosyllabic_short"]},
+    "consonantal": {**FAMILIES["consonantal"]},
+    "consonantal_rich_short": {**SHORT_FAMILIES["consonantal_short"], "inventory": ((15, 20), (5, 6)),
+                               "doc": "one sign per consonant, vowels not written, 15 to 20 consonants; texts of "
+                                      "one to three words, no word dividers"},
+    "alphabetic_short": {**SHORT_FAMILIES["alphabetic_short"]},
+}
+CHOICE_SIZES = [500, 1000, 2000, 4000, 8000]
+KIND_OF = {"alphabetic": "alphabetic", "abjad": "abjad", "syllabic_cv": "syllabic"}
+
+
+def draw_spelling_choice_v1() -> dict:
+    rng = random.Random("frozen-spelling-choice-v1")
+    seeds = iter(range(HELD_OUT_SEED_BASE + 10000, HELD_OUT_SEED_BASE + 11000))
+    cases = []
+    for fname, fam in CHOICE_FAMILIES.items():
+        for size in CHOICE_SIZES:
+            for k in range(3):
+                lang = _language(rng, fam)
+                if "inventory" in fam:
+                    (c_lo, c_hi), (v_lo, v_hi) = fam["inventory"]
+                    lang.update(n_consonants=rng.randint(c_lo, c_hi), n_vowels=rng.randint(v_lo, v_hi))
+                c = {"id": f"read-{fname}-t{size}-{k}", "stage": "read", "family": fname, "tokens": size,
+                     "seed": next(seeds), "expect": "read", "language": lang, "script": _script(rng, fam),
+                     "iters": fam["iters"]}
+                if fam.get("words") == (1, 3):
+                    c["settings"] = {"n_reference_texts": 6750}
+                cases.append(c)
+    big = CHOICE_FAMILIES["syllabic_rich_short"]
+    for size in (2000, 8000):
+        for ctl in CONTROLS.values():
+            cases.append({"id": f"controls-{ctl}-t{size}", "stage": "controls", "family": f"control_{ctl}",
+                          "tokens": size, "seed": next(seeds), "expect": "no_claims", "control": ctl,
+                          "language": _language(rng, big), "script": _script(rng, big), "iters": 150000,
+                          "settings": {"n_reference_texts": 6750}})
+        cases.append({"id": f"controls-unrelated-t{size}", "stage": "controls", "family": "wrong_language",
+                      "tokens": size, "seed": next(seeds), "expect": "no_claims",
+                      "reference": {"unrelated": True}, "language": _language(rng, big),
+                      "script": _script(rng, big), "iters": 150000, "settings": {"n_reference_texts": 6750}})
+    return {
+        "name": "spelling-choice-v1",
+        "frozen_on": "2026-12-21",
+        "purpose": "With the spelling withheld, does the solver choose the right kind of spelling (one sign per "
+                   "sound, consonants only, or consonant-vowel syllables) and read the sound signs, in particular "
+                   "for syllabaries with large sign inventories or small corpora; and do controls stay unread?",
+        "families": {k: v["doc"] for k, v in CHOICE_FAMILIES.items()},
+        "defaults": {"n_reference_texts": 3000, "restarts": 6, "null_runs": 19, "decoy_runs": 19,
+                     "infer_orthography": True},
+        "reference_note": "families with texts of one to three words get 6,750 reference texts (about 13,500 "
+                          "words, as in short-undivided-v1); the others 3,000 texts (case field settings)",
+        "stop_rule": "sizes run in ascending order per stage and family; after two consecutive sizes at which "
+                     "every seed passes, larger sizes are not run and are counted as passed",
+        "pass_rules": {
+            "read": "verdict is not inconclusive, at least 80% of sound signs are read right (readings expanded "
+                    "through each side's sound changes; over-merging counts as wrong), and claimed signs are at "
+                    "least 95% right",
+            "no_claims": "no sign value is claimed and the verdict is not consistent",
+        },
+        "reported": {
+            "kind": "for every reading case run: the kind of spelling chosen (alphabetic, abjad, syllabic, or "
+                    "none of these) against the true kind; a wrong kind is reported separately from 'none'",
+        },
+        "cases": cases,
+    }
+
+
+DRAWERS = {"text-requirements-v1": draw_text_requirements_v1, "short-undivided-v1": draw_short_undivided_v1,
+           "spelling-choice-v1": draw_spelling_choice_v1}
 
 # ---------------------------------------------------------------------------
 # running cases
@@ -284,7 +367,7 @@ def run_read_case(args: tuple[dict, dict, str]) -> dict:
     row = {k: case[k] for k in ("id", "stage", "family", "tokens", "seed", "expect")}
     try:
         n = _n_inscriptions(case)
-        d = dict(defaults)
+        d = dict(defaults, **case.get("settings", {}))
         cfg = ExperimentConfig(name=case["id"], seed=case["seed"], n_inscriptions=n, iters=case["iters"],
                                language=dict(case["language"]), script=dict(case["script"]),
                                reference=dict(case.get("reference", {})), control=case.get("control"), **d)
@@ -479,6 +562,19 @@ def report(spec: dict, out: Path) -> str:
             th = threshold(fr)
             lines.append(f"| {fam} | " + " | ".join(cells) + f" | {f'{th:,}' if th else 'not reached'} |")
         lines += ["", "*needs*: smallest size from which every seed passes at that size and every larger one.", ""]
+    kr = [r for r in rows if r["stage"] in ("read", "related") and not r.get("not_run") and r.get("true_spelling")]
+    if kr and spec.get("reported", {}).get("kind"):
+        kind = lambda h: "none" if h in (None, "none") else KIND_OF.get(h.partition("/")[0], h)
+        lines += ["### Kind of spelling chosen (reported; not part of the pass rule)", "",
+                  "Reading cases run, by true kind of spelling and kind chosen.", "",
+                  "| family | runs | right kind | wrong kind | none of these | wrong kinds chosen |",
+                  "|---|---|---|---|---|---|"]
+        for fam in dict.fromkeys(r["family"] for r in kr):
+            g = [(kind(r["true_spelling"]), kind(r.get("chosen"))) for r in kr if r["family"] == fam]
+            wrong = [c for t, c in g if c not in ("none", t)]
+            lines.append(f"| {fam} | {len(g)} | {sum(c == t for t, c in g)} | {len(wrong)} | "
+                         f"{sum(c == 'none' for _, c in g)} | {', '.join(sorted(set(wrong))) or '-'} |")
+        lines.append("")
     ws_rows = [r for r in rows if r["stage"] in ("read", "related") and r.get("word_signs")]
     if ws_rows:
         lines += ["### Word-signs (reported since 0.11; not part of the frozen pass rule)", "",

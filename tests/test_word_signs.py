@@ -96,3 +96,48 @@ def test_true_word_signs_beat_forced_sounds(dividers):
     forced, _ = old.anneal(old.table_for(ct), init, rng, 30000, 2.0, 0.02,
                            {old.sign_index[x] for x in sound})
     assert as_words > ws.score(forced, nt) + 100
+
+
+@pytest.mark.parametrize("word_signs", [True, False])
+def test_heat_bath_tracks_the_full_score(word_signs):
+    """The heat bath (0.13) updates its score incrementally; it must equal the score from scratch."""
+    from glyphognosis.synth.language import LanguageConfig
+    from glyphognosis.synth.script import ScriptConfig, generate, reference_text
+
+    b = generate(LanguageConfig(seed=6), ScriptConfig(seed=6, orthography="syllabic_cv", n_logograms=30), 150)
+    lm = NgramLM([w for t in reference_text(b.language, 400, "syllabic_cv") for w in t], order=3)
+    ct = CipherText.from_corpus(b.corpus)
+    s = SubstitutionSolver(lm, ct.signs(), seed=1, word_signs=word_signs, moves="heat_bath")
+    nt = s.table_for(ct)
+    rng = random.Random(0)
+    key = s.random_key(rng)
+    if word_signs:
+        key[: s.S : 3] = s.W
+    best, sc = s.anneal_heat_bath(nt, key, rng, 3000, 3.0, 0.05, locked={0, 1})
+    last_key, tracked = s.last_tracked
+    assert tracked == pytest.approx(s.score(last_key, nt))
+    assert sc == pytest.approx(s.score(best, nt)) and sc >= s.score(key, nt)
+    assert (best[[0, 1]] == key[[0, 1]]).all()  # locked signs keep their values
+
+
+def test_heat_bath_reads_a_large_syllabary_from_little_text():
+    """With about ninety signs, about a thousand tokens and no word dividers, the heat bath
+    gets much closer to the true key than the 0.12 proposal search in about the same time."""
+    from glyphognosis.synth.language import LanguageConfig
+    from glyphognosis.synth.script import ScriptConfig, generate, reference_text
+
+    lang = LanguageConfig(seed=11, n_consonants=16, n_vowels=6, syllable_shapes={"CV": 0.8, "V": 0.1, "CVC": 0.1},
+                          words_per_text=(1, 3))
+    b = generate(lang, ScriptConfig(seed=11, orthography="syllabic_cv", word_dividers=False), 200)
+    ref = reference_text(b.language, 3000, "syllabic_cv")
+    lm = NgramLM([[u for w in t for u in w] for t in ref], order=3)
+    ct = CipherText.from_corpus(b.corpus, use_dividers=False)
+    truth = {s: v[0] for s, v in b.truth.sign_values.items()}
+    out = {}
+    for moves in ("proposals", "heat_bath"):
+        s = SubstitutionSolver(lm, ct.signs(), seed=2, moves=moves)
+        res = s.solve(ct, restarts=2, iters=60000)
+        kd = s.key_dict(res[0][0])
+        out[moves] = np.mean([kd[g] == truth[g] for g in s.signs])
+    assert out["heat_bath"] >= 0.7
+    assert out["heat_bath"] > out["proposals"] + 0.3

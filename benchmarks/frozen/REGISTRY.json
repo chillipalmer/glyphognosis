@@ -18,5 +18,9 @@
  "short-undivided-v1": {
   "sha256": "6349551eab967b099003b4f6a060eabf0e94a3b5f8aa247403e28a7a18f1a208",
   "file": "short-undivided-v1.json"
+ },
+ "spelling-choice-v1": {
+  "sha256": "ea2f9cdec2611c7a83d020a27a48f0d17c3a66d08c1843acc18d493aa96af3b1",
+  "file": "spelling-choice-v1.json"
  }
 }

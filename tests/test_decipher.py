@@ -160,3 +160,30 @@ def test_reading_test_credits_right_key_and_not_random_key():
     np.random.default_rng(0).shuffle(wrong[: solver.S])
     w = reading_adds_information(solver, wrong, dev, val, order=3)
     assert w["ci95"][0] <= 0 < r["gain_per_event"]
+
+
+def test_null_and_decoy_tests_compare_equal_search():
+    """Since 0.13 the cipher's score in the null and decoy tests is the best of the first
+    comparison_restarts restarts, the search every comparison fit gets; splitting the
+    restarts into two batches does not change the fit itself."""
+    from collections import Counter
+
+    from glyphognosis.experiments.solver_phase import comparison_restarts, fit_and_score, observed_score
+
+    rng = random.Random(3)
+    texts = [[rng.choice("abcdefg") for _ in range(rng.randint(2, 8))] for _ in range(300)]
+    lm = NgramLM(texts, order=3)
+    sub = dict(zip("abcdefg", "PQRSTUV"))
+    dev = CipherText(units=[[sub[u] for u in t] for t in texts[:40]])
+    val = CipherText(units=[[sub[u] for u in t] for t in texts[40:60]])
+    freq = Counter(u for t in texts for u in t)
+    params = dict(restarts=4, iters=2000, t_start=30.0, t_end=0.1, max_restarts=4, moves="heat_bath")
+    res = fit_and_score(dev, val, lm, freq, params, seed=5)
+    assert comparison_restarts(params) == 2 and len(res["results"]) == 4
+    assert res["scores"]["val_ll_per_event_matched"] <= res["scores"]["val_ll_per_event"] + 0.5
+    assert observed_score(res, dict(params, matched_search=True)) == res["scores"]["val_ll_per_event_matched"]
+    assert observed_score(res, params) == res["scores"]["val_ll_per_event"]
+    # the same restarts in one batch give the same keys
+    s = SubstitutionSolver(lm, dev.signs(), seed=5, moves="heat_bath")
+    whole = s.solve(dev, restarts=4, iters=2000, unit_freq=freq)
+    assert sorted(sc for _, sc in whole) == pytest.approx(sorted(sc for _, sc in res["results"]))

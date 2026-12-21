@@ -9,7 +9,7 @@ held-out evidence, and say plainly when the evidence is not enough.
 
 ## Status
 
-Version 0.12. What works today:
+Version 0.13. What works today:
 
 - **Corpus layer**: a universal inscription schema (nested segments, explicit
   reading orders, damaged/missing/uncertain signs, alternatives, spatial boxes,
@@ -53,7 +53,11 @@ and word dividers is recognised and starts to be read at about 2,000 tokens
 words without dividers are read too: a script with 50 to 100 word-signs from
 about 8,000 tokens; one with 200 to 300 starts to be read at 2,000 (every seed
 at 2,000 and 16,000, two of three at 4,000 and 8,000); a plain syllabary in such texts from about
-8,000 (docs/BENCHMARKS.md).
+8,000 (docs/BENCHMARKS.md). Since 0.13 the search weighs every value of a
+sign at once, so syllabaries with large sign inventories (about 75 to 120
+signs) are read far more often: with word dividers every seed from 8,000
+tokens (0.12: not reached), and the right kind of spelling is chosen in every
+held-out run.
 
 Historical corpora are not included. See [docs/ROADMAP.md](docs/ROADMAP.md).
 Results count only on held-out cases, frozen before the change they judge:
