@@ -1,5 +1,6 @@
 import math
 import random
+from collections import Counter
 
 import pytest
 
@@ -60,13 +61,32 @@ def test_statistics_are_reproducible():
 def test_surrogates_preserve_shape_and_gaps(kind):
     seqs = [["A", "B", None, "C"], ["D", "A"]]
     out = baselines.surrogate(seqs, kind, random.Random(1))
-    if kind == "chain1_edges":  # run lengths are resampled; run count and gaps are kept
+    if kind in ("chain1_edges", "pairs_exact"):  # run lengths change; run count and gaps are kept
         assert len(out) == 2 and sum(x is None for x in out[0]) == 1
         return
     assert [len(s) for s in out] == [4, 2]
     assert out[0][2] is None
     if kind == "shuffle_within":
         assert sorted(x for x in out[0] if x) == ["A", "B", "C"]
+
+
+def test_pairs_exact_keeps_every_pair_start_and_end():
+    rng = random.Random(4)
+    seqs = [[rng.choice("ABCDEFGHIJ") for _ in range(rng.randint(1, 6))] for _ in range(200)]
+    seqs[3] = seqs[3][:1] + [None] + seqs[3][1:] + ["K"]
+
+    def pairs(ss):
+        out = Counter()
+        for r in core.runs(ss):
+            p = ["^", *r, "$"]
+            out.update(zip(p, p[1:]))
+        return out
+
+    for seed in range(5):
+        out = baselines.surrogate(seqs, "pairs_exact", random.Random(seed))
+        assert pairs(out) == pairs(seqs)
+        assert [sum(x is None for x in s) for s in out] == [sum(x is None for x in s) for s in seqs]
+    assert out != seqs
 
 
 def test_structured_sequence_differs_from_shuffles():

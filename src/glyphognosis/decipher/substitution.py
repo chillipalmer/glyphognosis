@@ -155,6 +155,7 @@ class SubstitutionSolver:
         # Since 0.11 a sign may also be given the value "word-sign" (no sound value); see
         # word_sign_table. Without it, a word-sign can only be forced onto a sound.
         self.word_signs = word_signs
+        self.tiered = word_signs  # frequent-signs-first search (0.12); see sign_tiers
         self.units = list(lm.units) + ([WORD_SIGN] if word_signs else [])
         self.symbols = list(lm.symbols) + ([WORD_SIGN] if word_signs else [])
         self.index = {u: i for i, u in enumerate(self.symbols)}
@@ -340,6 +341,32 @@ class SubstitutionSolver:
                 best, best_key = cur, key.copy()
         return best_key, self.score(best_key, nt)
 
+    def sign_tiers(self, nt: NgramTable) -> list[set[int]]:
+        """Signs held as word-signs at each stage of a frequent-signs-first search.
+
+        Since 0.12, when word-signs are allowed and there are more signs than the language
+        has units, each restart first searches only the most frequent signs (as many as
+        the language model has units), with every other sign held as a word-sign; then
+        twice as many, and so on until every sign is free. Later stages start from the
+        previous key at a low temperature (1/30 of the first), so the reading of the
+        frequent signs is refined, not thrown away. With every sign free from the start,
+        rare signs (most of them word-signs in a script with hundreds of signs) were
+        given sound values early and pulled the search into readings far worse than the
+        true one: on development cases of short texts without dividers, the found key
+        read 13% to 62% of the sound signs right while the true key scored much better.
+        Nothing here depends on the script: it is the order in which signs are searched.
+        Returns one set per stage (the first for the first stage); [set()] = no stages.
+        """
+        k = len(self.lm.units)
+        if not self.word_signs or self.S <= k:
+            return [set()]
+        order = [int(i) for i in np.argsort(-nt.sign_counts[: self.S], kind="stable")]
+        out, size = [], k
+        while size < self.S:
+            out.append(set(order[size:]))
+            size *= 2
+        return out + [set()]
+
     def solve(self, dev: CipherText, restarts: int = 8, iters: int = 50000, t_start: float = 30.0,
               t_end: float = 0.1, unit_freq: dict[str, int] | None = None,
               locked: dict[str, str] | None = None, first_restart: int = 0) -> list[tuple[np.ndarray, float]]:
@@ -369,7 +396,14 @@ class SubstitutionSolver:
                 for s, u in locked.items():
                     if s in self.sign_index:
                         init[self.sign_index[s]] = self.index[u]
-            key, sc = self.anneal(nt, init, rng, iters, t_start * scale, t_end * scale, lock_idx)
+            tiers = self.sign_tiers(nt) if self.tiered else [set()]
+            for i in tiers[0]:  # signs outside the first tier start (and stay) as word-signs
+                if i not in lock_idx:
+                    init[i] = self.W
+            key, sc = self.anneal(nt, init, rng, iters, t_start * scale, t_end * scale, lock_idx | tiers[0])
+            for held in tiers[1:]:
+                key, sc = self.anneal(nt, key, rng, max(1, iters // 2), t_start * scale / 30, t_end * scale,
+                                      lock_idx | held)
             results.append((key, sc))
         return sorted(results, key=lambda kv: -kv[1])
 

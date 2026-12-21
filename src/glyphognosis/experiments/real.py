@@ -98,7 +98,7 @@ def run_real_experiment(corpus: Corpus, key: dict[str, str], reference: dict[str
         "t_start": cfg.t_start, "t_end": cfg.t_end, "null_runs": cfg.null_runs, "use_dividers": dividers,
         "orthography": "infer" if infer else "given", "stability_threshold": cfg.stability_threshold,
         "convergence_tolerance": cfg.convergence_tolerance, "margin_threshold": cfg.margin_threshold,
-        "alpha": cfg.alpha, "null_kind": "chain1_edges", "decoy_runs": cfg.decoy_runs, "language_test": "decoys",
+        "alpha": cfg.alpha, "null_kind": "pairs_exact", "decoy_runs": cfg.decoy_runs, "language_test": "decoys",
         "margin_split": "val", "equivalence_tolerance": cfg.equivalence_tolerance,
         "reading_test": cfg.reading_test, "max_restarts": cfg.max_restarts or 3 * cfg.restarts,
         "spelling_search": cfg.spelling_search,
