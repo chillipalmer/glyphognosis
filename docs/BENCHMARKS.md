@@ -36,6 +36,128 @@ language and the right script type.
    up); each sign is claimed only if its value beats every alternative by
    3 nats on held-out text.
 
+## Choosing the kind of spelling (spelling-choice-v1): 0.12 and 0.13
+
+```bash
+python benchmarks/requirements.py run spelling-choice-v1 out/choice --stages read controls   # about 6 hours on 4 cores
+```
+
+The question: with the spelling withheld, does the solver choose the right
+kind of spelling (one sign per sound, consonants only, or consonant-vowel
+syllables) and read the sound signs, in particular for syllabaries with large
+sign inventories or small corpora? The set was drawn and registered
+(`benchmarks/frozen/spelling-choice-v1.json`, commit db3ce81) before the
+decoder was changed, and run once on 0.12 and once on 0.13. Seeds are held
+out (910000 and up); each case draws its own language. The "rich" families
+draw 15 to 20 consonants and 5 or 6 vowels (syllabaries of about 75 to 120
+signs); consonant-only and one-per-sound scripts are included so that a change
+cannot win by always choosing syllables. Families with texts of one to three
+words get 6,750 reference texts, the others 3,000.
+
+### Before (0.12)
+
+| family | 500 | 1,000 | 2,000 | 4,000 | 8,000 | needs |
+|---|---|---|---|---|---|---|
+| syllabic | 0/3; 0.64; 12 (1.00) | 3/3; 0.93; 63 (1.00) | 3/3; 1.00; 62 (1.00) | - | - | 1,000 |
+| syllabic_short | 2/3; 0.98; 40 (0.93) | 2/3; 0.93; 52 (1.00) | 3/3; 0.90; 54 (1.00) | 3/3; 0.90; 38 (1.00) | - | 2,000 |
+| syllabic_rich | 0/3; 0.61; 0 (n/a) | 2/3; 0.89; 0 (n/a) | 1/3; 0.69; 71 (1.00) | 1/3; 0.78; 37 (0.97) | 1/3; 0.80; 65 (1.00) | not reached |
+| syllabic_rich_short | 0/3; 0.71; 0 (n/a) | 0/3; 0.53; 27 (0.85) | 1/3; 0.64; 0 (n/a) | 1/3; 0.75; 111 (1.00) | 2/3; 0.84; 83 (1.00) | not reached |
+| logosyllabic_short | 0/3; 0.00; 0 (n/a) | 3/3; 0.97; 57 (1.00) | 3/3; 0.97; 120 (1.00) | - | - | 1,000 |
+| consonantal_rich_short | 3/3; 1.00; 46 (1.00) | 3/3; 1.00; 52 (1.00) | - | - | - | 500 |
+| consonantal | 3/3; 1.00; 35 (1.00) | 3/3; 1.00; 35 (1.00) | - | - | - | 500 |
+| alphabetic_short | 3/3; 1.00; 46 (1.00) | 3/3; 1.00; 36 (1.00) | - | - | - | 500 |
+
+### After (0.13)
+
+| family | 500 | 1,000 | 2,000 | 4,000 | 8,000 | needs |
+|---|---|---|---|---|---|---|
+| syllabic | 1/3; 0.74; 33 (1.00) | 3/3; 0.96; 89 (1.00) | 3/3; 1.00; 62 (1.00) | - | - | 1,000 |
+| syllabic_short | 2/3; 0.93; 40 (0.97) | 3/3; 1.00; 145 (1.00) | 3/3; 0.98; 101 (1.00) | - | - | 1,000 |
+| syllabic_rich | 1/3; 0.79; 0 (n/a) | 2/3; 0.98; 27 (1.00) | 2/3; 0.97; 71 (1.00) | 2/3; 0.88; 113 (1.00) | 3/3; 0.95; 65 (1.00) | 8,000 |
+| syllabic_rich_short | 0/3; 0.78; 25 (0.92) | 1/3; 0.74; 0 (n/a) | 2/3; 0.91; 50 (1.00) | 3/3; 0.87; 112 (1.00) | 2/3; 0.88; 152 (0.99) | not reached |
+| logosyllabic_short | 0/3; 0.72; 0 (n/a) | 3/3; 0.98; 120 (1.00) | 3/3; 0.97; 114 (1.00) | - | - | 1,000 |
+| consonantal_rich_short | 3/3; 1.00; 46 (1.00) | 3/3; 1.00; 52 (1.00) | - | - | - | 500 |
+| consonantal | 3/3; 1.00; 35 (1.00) | 3/3; 1.00; 35 (1.00) | - | - | - | 500 |
+| alphabetic_short | 3/3; 1.00; 46 (1.00) | 3/3; 1.00; 36 (1.00) | - | - | - | 500 |
+
+*Cell*: seeds passing the *read* rule; median share of sound signs read
+right; claimed signs (share right). *needs*: smallest size from which every
+seed passes at that size and every larger one.
+
+### Kind of spelling chosen, before (0.12)
+
+| family | runs | right kind | wrong kind | none of these | wrong kinds chosen |
+|---|---|---|---|---|---|
+| syllabic | 9 | 9 | 0 | 0 | - |
+| syllabic_short | 12 | 12 | 0 | 0 | - |
+| syllabic_rich | 14 | 14 | 0 | 0 | - |
+| syllabic_rich_short | 15 | 15 | 0 | 0 | - |
+| logosyllabic_short | 9 | 7 | 0 | 2 | - |
+| consonantal_rich_short | 6 | 6 | 0 | 0 | - |
+| consonantal | 6 | 6 | 0 | 0 | - |
+| alphabetic_short | 6 | 6 | 0 | 0 | - |
+
+### Kind of spelling chosen, after (0.13)
+
+| family | runs | right kind | wrong kind | none of these | wrong kinds chosen |
+|---|---|---|---|---|---|
+| syllabic | 9 | 9 | 0 | 0 | - |
+| syllabic_short | 9 | 8 | 0 | 1 | - |
+| syllabic_rich | 14 | 13 | 0 | 1 | - |
+| syllabic_rich_short | 15 | 15 | 0 | 0 | - |
+| logosyllabic_short | 9 | 8 | 0 | 1 | - |
+| consonantal_rich_short | 6 | 6 | 0 | 0 | - |
+| consonantal | 6 | 6 | 0 | 0 | - |
+| alphabetic_short | 6 | 6 | 0 | 0 | - |
+
+### Controls (must claim nothing), 0.13
+
+| case | tokens | signs | verdict | signs claimed | passed |
+|---|---|---|---|---|---|
+| control_chain_random | 2,000 | 96 | inconclusive | 0 | yes |
+| control_chain_random | 8,000 | 105 | inconclusive | 0 | yes |
+| control_iid_powerlaw | 2,000 | 55 | inconclusive | 0 | yes |
+| control_iid_powerlaw | 8,000 | 60 | inconclusive | 0 | yes |
+| control_slots | 2,000 | 55 | inconclusive | 0 | yes |
+| control_slots | 8,000 | 70 | inconclusive | 0 | yes |
+| wrong_language | 2,000 | 76 | partial | 0 | yes |
+| wrong_language | 8,000 | 45 | partial | 0 | yes |
+
+All eight also claim nothing on 0.12 (there one random sign chain at 8,000
+tokens ends *partial*, with no claims; on 0.13 it is *inconclusive*).
+
+### What the numbers say
+
+- **No wrong kind of spelling on either side.** On this set 0.12 never chose
+  the consonant-only reading for a syllabary (the failure seen once on
+  short-undivided-v1 did not recur), so the set cannot show that 0.13 fixes
+  it; it shows that 0.13 does not bring it back and does not take syllabaries
+  for anything else. "None of these" was answered in 2 reading runs before and 3
+  after.
+- **Large syllabaries are read much more often.** Seeds passing, summed over
+  sizes: 15 to 20 consonants with word dividers 5/15 before, 10/15 after
+  (every seed at 8,000; before: not reached); the same in short texts without
+  dividers 4/15 before, 8/15 after (still not reached; two of three at 2,000
+  and 8,000, three of three at 4,000). Plain syllabaries 12/15 to 13/15 and
+  13/15 to 14/15 (short texts now need 1,000 tokens, before 2,000).
+- **Everything else is unchanged.** Consonant-only and one-per-sound scripts
+  pass 45/45 on both sides; syllabaries with word-signs 12/15 on both.
+- **Claims**: 1,565 of 1,569 claimed signs right after (99.7%), 1,134 of
+  1,142 before. One run claims below the 95% bar after (a 500-token syllabary
+  of the rich short family, 23 of 25 right), two before.
+- **Crash**: one case (`read-syllabic_rich-t2000-2`) fails on both sides
+  before the decoder runs: the generator cannot draw enough distinct word
+  stems for that language. It counts as a failure in both tables.
+- **Why the search, and not the choice rule, was changed.** On development
+  cases (seeds below 900000) of syllabaries with 80 to 120 signs and under
+  1,000 tokens to fit, the 0.12 search stopped at keys reading about a sixth
+  of the signs right while the true key scored far better (0.8 nats per event
+  on the fitting text). The consonant-only reading has five times fewer
+  values, was searched better, and so could fit held-out text better than the
+  syllable reading the search had found. The held-out comparison was right;
+  the search was not. See "Heat-bath search (0.13)" and "Equal search on both
+  sides of a test (0.13)" in ARCHITECTURE.md.
+
 ## Short texts without word dividers (short-undivided-v1): 0.11 and 0.12
 
 ```bash

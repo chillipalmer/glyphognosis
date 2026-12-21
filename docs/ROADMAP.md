@@ -81,6 +81,16 @@ Controls claim nothing. Open: the choice between a syllabary and its
 consonant-only reading (one run read a syllabary as consonants only and
 claimed consonants).
 
+Status (0.13.0, frozen set `spelling-choice-v1`): the syllabary read as
+consonants only was a search failure (the syllable search stopped far below
+the true key, the consonant-only search did not). New heat-bath search, and
+the null and decoy tests now compare equal search budgets. No wrong kind of
+spelling before or after on the new set; syllabaries of 15 to 20 consonants
+pass 10 of 15 runs (0.12: 5) with dividers and 8 of 15 (0.12: 4) in short
+undivided texts; claims 99.7% right; controls claim nothing. Open: large
+syllabaries in short texts below about 4,000 tokens; restarts still end far
+apart on small corpora, so many such readings stay *partial*.
+
 ## M5. Unknown script type and spelling (blind levels 2 and 3)
 
 - Cipher-side likelihood that is comparable across script types and spelling conventions.
