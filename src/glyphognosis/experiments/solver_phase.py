@@ -44,7 +44,7 @@ def reference_lm(ref: list[list[list[str]]], params: dict, vocab: list[str] | No
 def fit_and_score(dev: CipherText, val: CipherText, lm: NgramLM, unit_freq: dict[str, int], params: dict,
                   seed: int) -> dict[str, Any]:
     solver = SubstitutionSolver(lm, dev.signs(), seed=seed, word_signs=params.get("word_signs", False),
-                                moves=params.get("moves", "proposals"))
+                                moves=params.get("moves", "proposals"), run_moves=params.get("run_moves", False))
     # Since 0.13 the first restarts are run as a batch of their own, as many as every null and
     # decoy fit gets (comparison_restarts), and the held-out score of the best of that batch is
     # kept as "val_ll_per_event_matched". The null and decoy tests compare the cipher with that
@@ -60,7 +60,8 @@ def fit_and_score(dev: CipherText, val: CipherText, lm: NgramLM, unit_freq: dict
                                               unit_freq=unit_freq, first_restart=n_cmp), key=lambda kv: -kv[1])
     nt_dev, nt_val = solver.table_for(dev), solver.table_for(val)
     tol = params.get("convergence_tolerance", 0.005)
-    conv = converged(results, nt_dev.events, tol)
+    min_nats = params.get("convergence_nats", 0.0)
+    conv = converged(results, nt_dev.events, tol, min_nats)
     # Adaptive search: if fewer than two independent restarts reach the best score, run
     # more (new seeds, same schedule) up to max_restarts. Agreement is still required;
     # this only spends more search before concluding that the search is unreliable.
@@ -70,7 +71,7 @@ def fit_and_score(dev: CipherText, val: CipherText, lm: NgramLM, unit_freq: dict
                             t_start=params["t_start"], t_end=params["t_end"], unit_freq=unit_freq,
                             first_restart=len(results))
         results = sorted(results + more, key=lambda kv: -kv[1])
-        conv = converged(results, nt_dev.events, tol)
+        conv = converged(results, nt_dev.events, tol, min_nats)
     best_key, best_dev = results[0]
     freq_key = solver.frequency_key(dev, unit_freq)
     rand_key = solver.random_key(random.Random(f"{seed}-random-baseline"))
@@ -625,12 +626,16 @@ def run(solver_dir: Path, out_dir: Path) -> dict[str, Any]:
     if verdict == "inconclusive" or reading_withdrawn:
         under = sorted(margins)  # no sign-level claim survives a failed global test
     else:
-        under = sorted(s for s, m in margins.items() if m["margin"] < mthr)
-    hyps[0].open_questions = [f"sign {s} is underdetermined: {margin_split} margin {margins[s]['margin']:.2f} nats"
+        # Since 0.14 a claimed value must also be shared by the equally good restarts: the margin
+        # looks only at changes of one or two signs, the restarts also find larger ones.
+        stable = {s: main["stability"][i] >= params.get("claim_stability", 0.0) for i, s in enumerate(solver.signs)}
+        under = sorted(s for s, m in margins.items() if m["margin"] < mthr or not stable[s])
+    hyps[0].open_questions = [f"sign {s} is underdetermined: {margin_split} margin {margins[s]['margin']:.2f} nats, "
+                              f"stability {main['stability'][solver.sign_index[s]]:.2f}"
                               for s in under]
     if verdict != "inconclusive" and under:
         reason += (f"; {len(under)} of {len(margins)} signs remain underdetermined "
-                   f"({margin_split} margin < {mthr} nats)")
+                   f"({margin_split} margin < {mthr} nats, or equally good restarts disagree)")
 
     out_dir.mkdir(parents=True, exist_ok=True)
     payload = {

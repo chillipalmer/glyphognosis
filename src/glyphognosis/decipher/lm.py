@@ -29,6 +29,8 @@ class NgramLM:
         self.V = len(self.symbols)
         self.B = self.index[BOUNDARY]
         V = self.V
+        self._texts = texts
+        self._runs: dict[tuple[int, int], np.ndarray] = {}
         c1 = np.zeros(V)
         c2 = np.zeros((V, V))
         c3 = np.zeros((V, V, V)) if order == 3 else None
@@ -50,6 +52,19 @@ class NgramLM:
             p3 = self._interp(c3.reshape(V * V, V), p2[np.tile(np.arange(V), V)])
             self.logp3 = np.log(p3.reshape(V, V, V))
         self.train_tokens = int(c1.sum())
+
+    def frequent_runs(self, length: int, top: int) -> np.ndarray:
+        """The ``top`` most frequent runs of ``length`` units in the training texts, one per row
+        (symbol indices, most frequent first). Runs with a unit outside the vocabulary are left out.
+        """
+        if (length, top) not in self._runs:
+            cnt: Counter = Counter()
+            for t in self._texts:
+                ids = [self.index.get(u) for u in t]
+                cnt.update(tuple(ids[i:i + length]) for i in range(len(ids) - length + 1))
+            ranked = sorted((r for r in cnt if None not in r), key=lambda r: (-cnt[r], r))[:top]
+            self._runs[length, top] = np.array(ranked, dtype=np.int64).reshape(-1, length)
+        return self._runs[length, top]
 
     def _interp(self, counts: np.ndarray, lower: np.ndarray) -> np.ndarray:
         """P(x|h) = max(c(h,x)-d,0)/c(h) + d*N1+(h)/c(h) * P_lower(x); unseen h -> P_lower."""

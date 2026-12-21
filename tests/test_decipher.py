@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 
 from glyphognosis.decipher.lm import NgramLM
-from glyphognosis.decipher.substitution import CipherText, SubstitutionSolver, sign_margins
+from glyphognosis.decipher.substitution import CipherText, RunMoves, SubstitutionSolver, converged, sign_margins
 from glyphognosis.experiments.runner import ExperimentConfig, run_experiment
 
 
@@ -187,3 +187,69 @@ def test_null_and_decoy_tests_compare_equal_search():
     s = SubstitutionSolver(lm, dev.signs(), seed=5, moves="heat_bath")
     whole = s.solve(dev, restarts=4, iters=2000, unit_freq=freq)
     assert sorted(sc for _, sc in whole) == pytest.approx(sorted(sc for _, sc in res["results"]))
+
+
+def _run_move_case(word_signs):
+    """A small random cipher over random reference words, and a solver with run moves."""
+    rng = random.Random(5)
+    units = [c + v for c in "ptkmns" for v in "aeiou"]
+    words = [[rng.choice(units) for _ in range(rng.randint(1, 5))] for _ in range(60)]
+    texts = [rng.choice(words[: 1 + rng.randrange(60)]) for _ in range(900)]
+    lm = NgramLM(texts, order=3)
+    name = {u: f"S{i:02d}" for i, u in enumerate(rng.sample(units, len(units)))}
+    cipher = CipherText(units=[[name[u] for u in w] for w in texts[:250]])
+    s = SubstitutionSolver(lm, cipher.signs(), seed=2, word_signs=word_signs, moves="heat_bath", run_moves=True)
+    return s, cipher, {v: k for k, v in name.items()}
+
+
+@pytest.mark.parametrize("word_signs", [False, True])
+def test_run_move_scores_match_full_rescoring(word_signs):
+    s, cipher, _ = _run_move_case(word_signs)
+    nt = s.table_for(cipher)
+    runs = RunMoves(s, nt, set(range(s.S)))
+    nrng = np.random.default_rng(0)
+    checked = 0
+    for trial in range(12):
+        key = s.random_key(random.Random(trial))
+        if word_signs:
+            key[: s.S : 4] = s.W  # some word-signs, so their terms are exercised
+        tot = np.bincount(key[: s.S], weights=nt.sign_counts, minlength=s.V).astype(float)
+        e_w = float(nt.end_counts[key[: s.S] == s.W].sum()) if word_signs else 0.0
+        sign = sorted(runs.of_sign)[trial % len(runs.of_sign)]
+        signs, options, delta = runs.conditional(runs.pick(sign, nrng), key, tot, e_w)
+        for j in range(0, len(options), max(1, len(options) // 15)):
+            new = key.copy()
+            new[signs] = options[j]
+            assert delta[j] == pytest.approx(s.score(new, nt) - s.score(key, nt), abs=1e-6)
+            checked += 1
+    assert checked > 50
+
+
+@pytest.mark.parametrize("word_signs", [False, True])
+def test_run_moves_keep_the_running_score(word_signs):
+    s, cipher, _ = _run_move_case(word_signs)
+    s.solve(cipher, restarts=1, iters=6000)
+    key, cur = s.last_tracked
+    assert cur == pytest.approx(s.score(key, s.table_for(cipher)), abs=1e-5)
+
+
+def test_run_moves_make_restarts_agree():
+    """A frequent word read as a wrong word is left as a whole: more restarts reach the best key."""
+    s, cipher, truth = _run_move_case(True)
+    nt = s.table_for(cipher)
+    reached = {}
+    for on in (False, True):
+        s.run_moves = on
+        res = s.solve(cipher, restarts=6, iters=12000)
+        reached[on] = [r[1] for r in res]
+    best = max(reached[True] + reached[False])
+    count = {on: sum(best - x <= 3.0 for x in v) for on, v in reached.items()}
+    assert count[True] >= 4 and count[True] >= count[False]
+    assert best >= s.score(s.key_array(truth), nt) - 1e-6
+
+
+def test_near_equal_totals_count_as_converged():
+    keys = [(np.zeros(3, dtype=int), sc) for sc in (-100.0, -102.5, -104.0)]
+    assert len(converged(keys, events=100, tol=0.005)) == 1  # 0.5 nats in all
+    assert len(converged(keys, events=100, tol=0.005, min_nats=3.0)) == 2
+    assert len(converged(keys, events=10000, tol=0.005, min_nats=3.0)) == 3  # the per-event bound is wider
