@@ -360,6 +360,26 @@ class SubstitutionSolver:
                 best, best_key = cur, key.copy()
         return best_key, self.score(best_key, nt)
 
+    def _conditional_offsets(self, nt: NgramTable, U: np.ndarray):
+        """Lookup of the flat language-model table for "sign i takes each value of U".
+
+        For a sign i with n-grams G, the table index of every (value, n-gram) pair is a part
+        that depends on the value only (``value_offsets``) plus a part that depends on the other
+        signs' current values only (``key[G] * stride``, summed over positions). The first part
+        never changes, so it is computed once per sign and table.
+        """
+        strides = np.array([self.V ** (self.order - 1 - p) for p in range(self.order)], dtype=np.int64)
+        cache: dict[int, tuple] = {}
+
+        def get(i: int) -> tuple:
+            if i not in cache:
+                G = nt.grams[nt.by_sign[i]].T
+                mine = G == i
+                cache[i] = (G, np.where(mine, 0, strides[:, None]),
+                            U[:, None] * (mine * strides[:, None]).sum(axis=0)[None], nt.counts[nt.by_sign[i]])
+            return cache[i]
+        return get
+
     def anneal_heat_bath(self, nt: NgramTable, init: np.ndarray, rng: random.Random, steps: int,
                          t_start: float, t_end: float, locked: set[int] | None = None) -> tuple[np.ndarray, float]:
         """Anneal by full conditionals (a heat bath), the search used since 0.13.
@@ -385,15 +405,18 @@ class SubstitutionSolver:
         if not free or steps <= 0:
             return key, self.score(key, nt)
         U = np.array([self.index[u] for u in self.units], dtype=np.int64)
+        row = {int(u): j for j, u in enumerate(U)}
         cnt, ends = nt.sign_counts, nt.end_counts
         tot = np.bincount(key[: self.S], weights=cnt, minlength=self.V).astype(float)
+        xl_tot = _xlogx_v(tot)  # kept up to date below
         W = self.W
         n_ev = float(nt.events)
         e_w = float(ends[key[: self.S] == W].sum()) if W is not None else 0.0
-        is_w = U == W if W is not None else np.zeros(len(U), dtype=bool)
+        table = self.table.ravel()
+        offs = self._conditional_offsets(nt, U)
 
-        def ws_ll(cw, ew):  # see word_sign_ll; up to a constant, as in anneal
-            return _xlogx_v(n_ev - cw) + _xlogx_v(ew) + _xlogx_v(cw - ew)
+        def ws_ll(cw: float, ew: float) -> float:  # see word_sign_ll; up to a constant, as in anneal
+            return _xlogx(n_ev - cw) + _xlogx(ew) + _xlogx(cw - ew)
 
         nrng = np.random.default_rng(rng.randrange(2 ** 32))
         cur = self.score(key, nt)
@@ -405,28 +428,24 @@ class SubstitutionSolver:
                 rng.shuffle(order)
             i = order.pop()
             t = t_start * (t_end / t_start) ** (step / max(1, steps - 1))
-            idx = nt.by_sign[i]
-            G, c = nt.grams[idx], nt.counts[idx]
-            M = np.where((G == i)[None], U[:, None, None], key[G][None])
-            lp = self.table[M[..., 0], M[..., 1], M[..., 2]] if self.order == 3 else self.table[M[..., 0], M[..., 1]]
-            lm_v = lp @ c
+            G, stride, value_offsets, c = offs(i)
+            lm_v = table.take(value_offsets + (key[G] * stride).sum(axis=0)) @ c
             old = int(key[i])
+            j_old = row[old]
             ci = float(cnt[i])
             # channel term: -sum_u C_u log C_u changes for the old and the new value only
-            ch = -(_xlogx_v(tot[old] - ci) - _xlogx_v(tot[old])) - (_xlogx_v(tot[U] + ci) - _xlogx_v(tot[U]))
+            ch = -(_xlogx(float(tot[old]) - ci) - xl_tot[old]) - (_xlogx_v(tot[U] + ci) - xl_tot[U])
             if W is not None:
-                cw = tot[W]
-                ew_i = float(ends[i])
-                new_cw = np.where(is_w, cw + ci, cw) - (ci if old == W else 0.0)
-                new_ew = np.where(is_w, e_w + ew_i, e_w) - (ew_i if old == W else 0.0)
-                ch = ch + np.where(is_w | (old == W), ws_ll(new_cw, new_ew) - ws_ll(cw, e_w), 0.0)
-            j_old = int(np.nonzero(U == old)[0][0])
+                cw, ew_i = float(tot[W]), float(ends[i])
+                if old == W:
+                    ch += ws_ll(cw - ci, e_w - ew_i) - ws_ll(cw, e_w)
+                else:
+                    ch[row[W]] += ws_ll(cw + ci, e_w + ew_i) - ws_ll(cw, e_w)
             ch[j_old] = 0.0
             delta = lm_v - lm_v[j_old] + ch
             z = delta / t
-            z -= z.max()
-            p = np.exp(z)
-            j = int(nrng.choice(len(U), p=p / p.sum()))
+            cdf = np.exp(z - z.max()).cumsum()
+            j = int(cdf.searchsorted(nrng.random() * cdf[-1], side="right"))
             new = int(U[j])
             if new != old:
                 cur += float(delta[j])
@@ -434,6 +453,7 @@ class SubstitutionSolver:
                     e_w += float(ends[i]) * (int(new == W) - int(old == W))
                 tot[old] -= ci
                 tot[new] += ci
+                xl_tot[old], xl_tot[new] = _xlogx(float(tot[old])), _xlogx(float(tot[new]))
                 key[i] = new
                 if cur > best:
                     best, best_key = cur, key.copy()
