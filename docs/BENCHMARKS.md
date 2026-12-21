@@ -36,6 +36,101 @@ language and the right script type.
    up); each sign is claimed only if its value beats every alternative by
    3 nats on held-out text.
 
+## Short texts without word dividers (short-undivided-v1): 0.11 and 0.12
+
+```bash
+python benchmarks/requirements.py run short-undivided-v1 out/short   # about 6 to 8 hours on 4 cores
+```
+
+The question: are short texts (one to three words each) without word
+dividers read, for each broad script family, with the right language and the
+spelling withheld? The set was drawn and registered
+(`benchmarks/frozen/short-undivided-v1.json`, commit 13a648e) before the
+decoder was changed, and run once on 0.11 and once on 0.12. Seeds are held
+out (909000 and up); each case draws its own language. Families are those of
+text-requirements-v1 with every text one to three words long and no
+dividers. The reference sample is sized in words, not texts (6,750 texts,
+about 13,500 words): with 3,000 texts of one to three words the candidate
+language had only about 6,000 words, a third of what the other families got,
+which mixed "short texts" with "little reference text". That choice belongs to
+the set, so it is the same before and after; it is also why 0.11 does better
+here than on the short-text family of text-requirements-v1.
+
+### Before (0.11)
+
+| family | 500 | 1,000 | 2,000 | 4,000 | 8,000 | 16,000 | needs |
+|---|---|---|---|---|---|---|---|
+| syllabic_short | 0/3; 0.34; 0 (n/a) | 1/3; 0.74; 39 (1.00) | 2/3; 0.96; 74 (1.00) | 1/3; 0.76; 41 (0.95) | 3/3; 0.96; 183 (0.99) | 3/3; 1.00; 113 (1.00) | 8,000 |
+| logosyllabic_short | 1/3; 0.86; 0 (n/a) | 2/3; 0.97; 37 (1.00) | 1/3; 0.93; 34 (1.00) | 1/3; 0.80; 68 (0.97) | 3/3; 0.98; 95 (1.00) | 2/3; 1.00; 143 (1.00) | not reached |
+| logosyllabic_large_short | 0/3; 0.00; 0 (n/a) | 0/3; 0.45; 0 (n/a) | 2/3; 0.97; 33 (1.00) | 1/3; 0.48; 44 (1.00) | 1/3; 0.85; 48 (1.00) | 1/3; 0.91; 84 (1.00) | not reached |
+| alphabetic_short | 3/3; 1.00; 30 (1.00) | 3/3; 1.00; 48 (1.00) | - | - | - | - | 500 |
+| consonantal_short | 3/3; 1.00; 34 (1.00) | 3/3; 1.00; 47 (1.00) | - | - | - | - | 500 |
+
+### After (0.12)
+
+| family | 500 | 1,000 | 2,000 | 4,000 | 8,000 | 16,000 | needs |
+|---|---|---|---|---|---|---|---|
+| syllabic_short | 0/3; 0.51; 0 (n/a) | 1/3; 0.74; 39 (1.00) | 2/3; 0.96; 74 (1.00) | 1/3; 0.76; 41 (0.95) | 3/3; 0.96; 183 (0.99) | 3/3; 1.00; 113 (1.00) | 8,000 |
+| logosyllabic_short | 2/3; 0.90; 32 (1.00) | 2/3; 0.97; 52 (1.00) | 3/3; 0.96; 90 (1.00) | 2/3; 0.87; 102 (0.75) | 3/3; 0.95; 89 (0.99) | 3/3; 1.00; 208 (1.00) | 8,000 |
+| logosyllabic_large_short | 0/3; 0.11; 0 (n/a) | 1/3; 0.62; 11 (1.00) | 3/3; 0.97; 98 (1.00) | 2/3; 0.91; 154 (0.99) | 2/3; 0.88; 152 (1.00) | 3/3; 0.94; 240 (0.99) | 16,000 |
+| alphabetic_short | 3/3; 1.00; 30 (1.00) | 3/3; 1.00; 48 (1.00) | - | - | - | - | 500 |
+| consonantal_short | 3/3; 1.00; 34 (1.00) | 3/3; 1.00; 47 (1.00) | - | - | - | - | 500 |
+
+*Cell*: seeds passing the *read* rule; median share of sound signs read
+right; claimed signs (share right). *needs*: smallest size from which every
+seed passes at that size and every larger one.
+
+### Controls (must claim nothing), 0.12
+
+| case | tokens | signs | verdict | signs claimed | passed |
+|---|---|---|---|---|---|
+| case | tokens | signs | verdict | signs claimed | passed |
+|---|---|---|---|---|---|
+| control_chain_random | 2,000 | 378 | inconclusive | 0 | yes |
+| control_chain_random | 8,000 | 293 | inconclusive | 0 | yes |
+| control_iid_powerlaw | 2,000 | 335 | inconclusive | 0 | yes |
+| control_iid_powerlaw | 8,000 | 323 | inconclusive | 0 | yes |
+| control_slots | 2,000 | 270 | inconclusive | 0 | yes |
+| control_slots | 8,000 | 340 | inconclusive | 0 | yes |
+| wrong_language | 2,000 | 268 | inconclusive | 0 | yes |
+| wrong_language | 8,000 | 364 | partial | 0 | yes |
+
+All eight also claim nothing on 0.11.
+
+### What the numbers say
+
+- **Scripts with word-signs are now read from short undivided texts.** Seeds
+  passing, summed over sizes: 50 to 100 word-signs 10/18 before, 15/18 after
+  (every seed from 8,000 tokens; before: not reached); 200 to 300 word-signs
+  5/18 before, 11/18 after (every seed at 2,000 and 16,000, two of three at
+  4,000 and 8,000; before: one of three from 4,000 up). Reading accuracy of
+  the large family at 4,000 to 16,000 tokens: median 0.88 to 0.94 (before
+  0.48 to 0.91).
+- **The spelling screen now answers.** "None of these" fell from 24 of the 74
+  runs to 1. Before, the shuffled-text null was out of reach on these
+  corpora: on development cases even the true reading scored below every
+  shuffled copy (see "Null surrogates (0.12)" in ARCHITECTURE.md).
+- **Plain scripts pass as before.** Syllabaries without word-signs pass the
+  same 10 of 18 runs (the staged search applies only when there are more signs
+  than units). The new null changes four failing runs at 500 and 1,000 tokens
+  from *inconclusive* to *partial* (no claims; two of them now pick the
+  consonant-only spelling); every other syllabary run is identical. Alphabetic
+  and consonantal scripts are read at 500 tokens before and after.
+- **Claims**: 1,804 of 1,837 claimed signs right after (98.2%), 1,189 of 1,195
+  before. One run claims below the 95% bar on each side. After: a script with
+  50 to 100 word-signs at 4,000 tokens was read as consonant-only instead of
+  as a syllabary (the two spellings scored within 10 nats of each other); its
+  25 claims count as wrong under the frozen rule, though 18 of them name the
+  right consonant of the syllable and 7 are right word-signs. The spelling
+  choice between a syllabary and its consonant-only reading remains a weak
+  point. Before: 23 claims at 90%.
+- **Still short of reading**: syllabaries below 8,000 tokens (one or two of
+  three seeds), and the large word-sign family at 500 and 1,000 tokens, where
+  the few sound signs have too little text (on a development case at 4,000
+  tokens, about 460 sound-sign tokens in the fitting half for 60 sound signs).
+- **Cost**: about 15.6 CPU-hours for the 74 runs on 0.12 against 11 on 0.11;
+  the staged search costs up to twice the iterations on large inventories.
+
 ## Word-signs (0.11): text requirements after the change
 
 ```bash

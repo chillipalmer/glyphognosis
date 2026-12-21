@@ -290,6 +290,36 @@ followed its own sparse chain, which a key fitted on dev predicts badly, and
 non-language controls beat their null (development cases; set
 `null_pooled: false` for the old behaviour).
 
+### Null surrogates (0.12): exact sign pairs
+
+Since 0.12 the null shuffles each half (dev, val) on its own with a
+pair-preserving shuffle (`pairs_exact`): a random path through exactly the
+sign pairs of that half, each used as often as in the text, with the same
+run starts and ends. The held-out surrogate then has exactly the sign pairs of
+the real held-out text, so it is exactly as new to a key fitted on dev as the
+real text is. The chain surrogates sample pairs *with replacement* from the
+fitted chain, which makes sparse text more repetitive than it is. On short
+texts with many rare signs (development cases, one to three words per text, no
+dividers), 14% of held-out sign pairs were unseen in dev in the chain
+surrogate against 36% in the real text, and even the *true* reading scored
+below every surrogate: no reading of such a corpus could pass. With word
+dividers the two kinds of surrogate differ little (about 4% and 6%).
+`null_kind: chain1_edges` gives the behaviour before 0.12.
+
+### Frequent signs first (0.12)
+
+When word-signs are allowed and a script has more signs than the language
+model has units, each restart of the search first assigns only the most
+frequent signs (as many as there are units) and holds every other sign as a
+word-sign; then twice as many signs are free, and so on until all are. Later
+stages start from the previous key at a low temperature (1/30 of the first)
+and half the iterations. With every sign free from the start, rare signs
+(in a script with hundreds of signs, mostly word-signs seen once or twice)
+took sound values early and drew the search into readings much worse than the
+true one, by score as well as accuracy. The order in which signs are searched
+is the only change; the score is the same, and it applies to every script,
+spelling hypothesis, null fit and decoy fit alike.
+
 ## Hypothesis schema
 
 `hypotheses.model.Hypothesis` records script type, direction, language, sign

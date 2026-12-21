@@ -9,7 +9,7 @@ held-out evidence, and say plainly when the evidence is not enough.
 
 ## Status
 
-Version 0.11. What works today:
+Version 0.12. What works today:
 
 - **Corpus layer**: a universal inscription schema (nested segments, explicit
   reading orders, damaged/missing/uncertain signs, alternatives, spatial boxes,
@@ -18,7 +18,7 @@ Version 0.11. What works today:
   blinding, and leakage-safe grouped splits.
 - **Statistics**: n-grams, entropies, conditional entropy, mutual information,
   transition matrices, positional profiles, repeated sequences, bootstrap
-  intervals, and five surrogate baselines with corrected empirical p-values.
+  intervals, and seven surrogate baselines with corrected empirical p-values.
 - **Synthetic benchmarks**: freshly generated artificial languages written in
   alphabetic, abjad or syllabic scripts, with configurable homophony,
   polyvalence, logograms, numerals, damage, transcription errors and missing
@@ -49,9 +49,11 @@ How much text each kind of script needs (sign tokens, from a frozen held-out
 set): about 250 to read an alphabetic script and 1,000 a consonantal one or a
 syllabary when the language is known. A script with a few hundred word-signs
 and word dividers is recognised and starts to be read at about 2,000 tokens
-(every seed at 2,000, two of three above). Very short texts without dividers
-are recognised from about 4,000 tokens but still not read reliably at any size
-measured (docs/BENCHMARKS.md).
+(every seed at 2,000, two of three above). Since 0.12 texts of one to three
+words without dividers are read too: a script with 50 to 100 word-signs from
+about 8,000 tokens; one with 200 to 300 starts to be read at 2,000 (every seed
+at 2,000 and 16,000, two of three at 4,000 and 8,000); a plain syllabary in such texts from about
+8,000 (docs/BENCHMARKS.md).
 
 Historical corpora are not included. See [docs/ROADMAP.md](docs/ROADMAP.md).
 Results count only on held-out cases, frozen before the change they judge:

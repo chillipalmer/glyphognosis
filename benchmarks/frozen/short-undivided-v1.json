@@ -1,0 +1,3423 @@
+{
+ "name": "short-undivided-v1",
+ "frozen_on": "2026-12-20",
+ "purpose": "Are short texts (one to three words) without word dividers read, for each broad script family, with the right language and the spelling withheld; and do controls of the same shape stay unread?",
+ "families": {
+  "alphabetic_short": "one sign per sound, vowels written; texts of one to three words, no word dividers",
+  "consonantal_short": "one sign per consonant, vowels not written; texts of one to three words, no word dividers",
+  "syllabic_short": "one sign per consonant-vowel syllable; texts of one to three words, no word dividers",
+  "logosyllabic_short": "syllabary plus 50 to 100 word-signs for the most frequent words; texts of one to three words, no word dividers",
+  "logosyllabic_large_short": "syllabary plus 200 to 300 word-signs (a few hundred distinct signs); texts of one to three words, no word dividers"
+ },
+ "defaults": {
+  "n_reference_texts": 6750,
+  "restarts": 6,
+  "null_runs": 19,
+  "decoy_runs": 19,
+  "infer_orthography": true
+ },
+ "reference_note": "6,750 reference texts of one to three words: about 13,500 words, about what 3,000 texts of the families with longer texts give",
+ "stop_rule": "sizes run in ascending order per stage and family; after two consecutive sizes at which every seed passes, larger sizes are not run and are counted as passed",
+ "pass_rules": {
+  "read": "verdict is not inconclusive, at least 80% of sound signs are read right (readings expanded through each side's sound changes; over-merging counts as wrong), and claimed signs are at least 95% right",
+  "no_claims": "no sign value is claimed and the verdict is not consistent"
+ },
+ "cases": [
+  {
+   "id": "read-alphabetic_short-t500-0",
+   "stage": "read",
+   "family": "alphabetic_short",
+   "tokens": 500,
+   "seed": 909000,
+   "expect": "read",
+   "language": {
+    "n_consonants": 13,
+    "n_vowels": 6,
+    "syllable_shapes": {
+     "CV": 0.686,
+     "CVC": 0.296,
+     "V": 0.199
+    },
+    "stem_syllables": [
+     1,
+     4
+    ],
+    "n_stems": 727,
+    "n_suffixes": 7,
+    "rank_exponent": 0.986,
+    "words_per_text": [
+     1,
+     3
+    ]
+   },
+   "script": {
+    "orthography": "alphabetic",
+    "word_dividers": false
+   },
+   "iters": 30000
+  },
+  {
+   "id": "read-alphabetic_short-t500-1",
+   "stage": "read",
+   "family": "alphabetic_short",
+   "tokens": 500,
+   "seed": 909001,
+   "expect": "read",
+   "language": {
+    "n_consonants": 18,
+    "n_vowels": 5,
+    "syllable_shapes": {
+     "CV": 0.435,
+     "CVC": 0.135,
+     "V": 0.172
+    },
+    "stem_syllables": [
+     1,
+     3
+    ],
+    "n_stems": 870,
+    "n_suffixes": 7,
+    "rank_exponent": 0.903,
+    "words_per_text": [
+     1,
+     3
+    ]
+   },
+   "script": {
+    "orthography": "alphabetic",
+    "word_dividers": false
+   },
+   "iters": 30000
+  },
+  {
+   "id": "read-alphabetic_short-t500-2",
+   "stage": "read",
+   "family": "alphabetic_short",
+   "tokens": 500,
+   "seed": 909002,
+   "expect": "read",
+   "language": {
+    "n_consonants": 14,
+    "n_vowels": 6,
+    "syllable_shapes": {
+     "CV": 0.771,
+     "CVC": 0.393,
+     "V": 0.119
+    },
+    "stem_syllables": [
+     1,
+     2
+    ],
+    "n_stems": 785,
+    "n_suffixes": 3,
+    "rank_exponent": 0.941,
+    "words_per_text": [
+     1,
+     3
+    ]
+   },
+   "script": {
+    "orthography": "alphabetic",
+    "word_dividers": false
+   },
+   "iters": 30000
+  },
+  {
+   "id": "read-alphabetic_short-t1000-0",
+   "stage": "read",
+   "family": "alphabetic_short",
+   "tokens": 1000,
+   "seed": 909003,
+   "expect": "read",
+   "language": {
+    "n_consonants": 8,
+    "n_vowels": 6,
+    "syllable_shapes": {
+     "CV": 0.512,
+     "CVC": 0.055,
+     "V": 0.055
+    },
+    "stem_syllables": [
+     1,
+     4
+    ],
+    "n_stems": 495,
+    "n_suffixes": 8,
+    "rank_exponent": 0.964,
+    "words_per_text": [
+     1,
+     3
+    ]
+   },
+   "script": {
+    "orthography": "alphabetic",
+    "word_dividers": false
+   },
+   "iters": 30000
+  },
+  {
+   "id": "read-alphabetic_short-t1000-1",
+   "stage": "read",
+   "family": "alphabetic_short",
+   "tokens": 1000,
+   "seed": 909004,
+   "expect": "read",
+   "language": {
+    "n_consonants": 12,
+    "n_vowels": 4,
+    "syllable_shapes": {
+     "CV": 0.468,
+     "CVC": 0.299,
+     "V": 0.147
+    },
+    "stem_syllables": [
+     1,
+     2
+    ],
+    "n_stems": 742,
+    "n_suffixes": 5,
+    "rank_exponent": 1.104,
+    "words_per_text": [
+     1,
+     3
+    ]
+   },
+   "script": {
+    "orthography": "alphabetic",
+    "word_dividers": false
+   },
+   "iters": 30000
+  },
+  {
+   "id": "read-alphabetic_short-t1000-2",
+   "stage": "read",
+   "family": "alphabetic_short",
+   "tokens": 1000,
+   "seed": 909005,
+   "expect": "read",
+   "language": {
+    "n_consonants": 14,
+    "n_vowels": 4,
+    "syllable_shapes": {
+     "CV": 0.531,
+     "CVC": 0.055,
+     "V": 0.081
+    },
+    "stem_syllables": [
+     1,
+     2
+    ],
+    "n_stems": 532,
+    "n_suffixes": 4,
+    "rank_exponent": 1.174,
+    "words_per_text": [
+     1,
+     3
+    ]
+   },
+   "script": {
+    "orthography": "alphabetic",
+    "word_dividers": false
+   },
+   "iters": 30000
+  },
+  {
+   "id": "read-alphabetic_short-t2000-0",
+   "stage": "read",
+   "family": "alphabetic_short",
+   "tokens": 2000,
+   "seed": 909006,
+   "expect": "read",
+   "language": {
+    "n_consonants": 14,
+    "n_vowels": 5,
+    "syllable_shapes": {
+     "CV": 0.511,
+     "CVC": 0.175,
+     "V": 0.162
+    },
+    "stem_syllables": [
+     1,
+     2
+    ],
+    "n_stems": 528,
+    "n_suffixes": 6,
+    "rank_exponent": 0.977,
+    "words_per_text": [
+     1,
+     3
+    ]
+   },
+   "script": {
+    "orthography": "alphabetic",
+    "word_dividers": false
+   },
+   "iters": 30000
+  },
+  {
+   "id": "read-alphabetic_short-t2000-1",
+   "stage": "read",
+   "family": "alphabetic_short",
+   "tokens": 2000,
+   "seed": 909007,
+   "expect": "read",
+   "language": {
+    "n_consonants": 13,
+    "n_vowels": 4,
+    "syllable_shapes": {
+     "CV": 0.417,
+     "CVC": 0.251,
+     "V": 0.112
+    },
+    "stem_syllables": [
+     1,
+     2
+    ],
+    "n_stems": 568,
+    "n_suffixes": 4,
+    "rank_exponent": 1.058,
+    "words_per_text": [
+     1,
+     3
+    ]
+   },
+   "script": {
+    "orthography": "alphabetic",
+    "word_dividers": false
+   },
+   "iters": 30000
+  },
+  {
+   "id": "read-alphabetic_short-t2000-2",
+   "stage": "read",
+   "family": "alphabetic_short",
+   "tokens": 2000,
+   "seed": 909008,
+   "expect": "read",
+   "language": {
+    "n_consonants": 14,
+    "n_vowels": 6,
+    "syllable_shapes": {
+     "CV": 0.679,
+     "CVC": 0.05,
+     "V": 0.152
+    },
+    "stem_syllables": [
+     1,
+     2
+    ],
+    "n_stems": 568,
+    "n_suffixes": 7,
+    "rank_exponent": 1.092,
+    "words_per_text": [
+     1,
+     3
+    ]
+   },
+   "script": {
+    "orthography": "alphabetic",
+    "word_dividers": false
+   },
+   "iters": 30000
+  },
+  {
+   "id": "read-alphabetic_short-t4000-0",
+   "stage": "read",
+   "family": "alphabetic_short",
+   "tokens": 4000,
+   "seed": 909009,
+   "expect": "read",
+   "language": {
+    "n_consonants": 10,
+    "n_vowels": 6,
+    "syllable_shapes": {
+     "CV": 0.538,
+     "CVC": 0.374,
+     "V": 0.116
+    },
+    "stem_syllables": [
+     1,
+     3
+    ],
+    "n_stems": 863,
+    "n_suffixes": 4,
+    "rank_exponent": 0.989,
+    "words_per_text": [
+     1,
+     3
+    ]
+   },
+   "script": {
+    "orthography": "alphabetic",
+    "word_dividers": false
+   },
+   "iters": 30000
+  },
+  {
+   "id": "read-alphabetic_short-t4000-1",
+   "stage": "read",
+   "family": "alphabetic_short",
+   "tokens": 4000,
+   "seed": 909010,
+   "expect": "read",
+   "language": {
+    "n_consonants": 11,
+    "n_vowels": 6,
+    "syllable_shapes": {
+     "CV": 0.691,
+     "CVC": 0.145,
+     "V": 0.058
+    },
+    "stem_syllables": [
+     1,
+     2
+    ],
+    "n_stems": 525,
+    "n_suffixes": 7,
+    "rank_exponent": 0.912,
+    "words_per_text": [
+     1,
+     3
+    ]
+   },
+   "script": {
+    "orthography": "alphabetic",
+    "word_dividers": false
+   },
+   "iters": 30000
+  },
+  {
+   "id": "read-alphabetic_short-t4000-2",
+   "stage": "read",
+   "family": "alphabetic_short",
+   "tokens": 4000,
+   "seed": 909011,
+   "expect": "read",
+   "language": {
+    "n_consonants": 18,
+    "n_vowels": 5,
+    "syllable_shapes": {
+     "CV": 0.769,
+     "CVC": 0.232,
+     "V": 0.159
+    },
+    "stem_syllables": [
+     1,
+     4
+    ],
+    "n_stems": 490,
+    "n_suffixes": 3,
+    "rank_exponent": 1.08,
+    "words_per_text": [
+     1,
+     3
+    ]
+   },
+   "script": {
+    "orthography": "alphabetic",
+    "word_dividers": false
+   },
+   "iters": 30000
+  },
+  {
+   "id": "read-alphabetic_short-t8000-0",
+   "stage": "read",
+   "family": "alphabetic_short",
+   "tokens": 8000,
+   "seed": 909012,
+   "expect": "read",
+   "language": {
+    "n_consonants": 8,
+    "n_vowels": 3,
+    "syllable_shapes": {
+     "CV": 0.761,
+     "CVC": 0.34,
+     "V": 0.165
+    },
+    "stem_syllables": [
+     1,
+     2
+    ],
+    "n_stems": 744,
+    "n_suffixes": 6,
+    "rank_exponent": 0.948,
+    "words_per_text": [
+     1,
+     3
+    ]
+   },
+   "script": {
+    "orthography": "alphabetic",
+    "word_dividers": false
+   },
+   "iters": 30000
+  },
+  {
+   "id": "read-alphabetic_short-t8000-1",
+   "stage": "read",
+   "family": "alphabetic_short",
+   "tokens": 8000,
+   "seed": 909013,
+   "expect": "read",
+   "language": {
+    "n_consonants": 14,
+    "n_vowels": 3,
+    "syllable_shapes": {
+     "CV": 0.568,
+     "CVC": 0.159,
+     "V": 0.147
+    },
+    "stem_syllables": [
+     1,
+     4
+    ],
+    "n_stems": 541,
+    "n_suffixes": 6,
+    "rank_exponent": 1.124,
+    "words_per_text": [
+     1,
+     3
+    ]
+   },
+   "script": {
+    "orthography": "alphabetic",
+    "word_dividers": false
+   },
+   "iters": 30000
+  },
+  {
+   "id": "read-alphabetic_short-t8000-2",
+   "stage": "read",
+   "family": "alphabetic_short",
+   "tokens": 8000,
+   "seed": 909014,
+   "expect": "read",
+   "language": {
+    "n_consonants": 17,
+    "n_vowels": 5,
+    "syllable_shapes": {
+     "CV": 0.69,
+     "CVC": 0.019,
+     "V": 0.088
+    },
+    "stem_syllables": [
+     1,
+     2
+    ],
+    "n_stems": 873,
+    "n_suffixes": 7,
+    "rank_exponent": 0.99,
+    "words_per_text": [
+     1,
+     3
+    ]
+   },
+   "script": {
+    "orthography": "alphabetic",
+    "word_dividers": false
+   },
+   "iters": 30000
+  },
+  {
+   "id": "read-alphabetic_short-t16000-0",
+   "stage": "read",
+   "family": "alphabetic_short",
+   "tokens": 16000,
+   "seed": 909015,
+   "expect": "read",
+   "language": {
+    "n_consonants": 16,
+    "n_vowels": 5,
+    "syllable_shapes": {
+     "CV": 0.424,
+     "CVC": 0.035,
+     "V": 0.157
+    },
+    "stem_syllables": [
+     1,
+     3
+    ],
+    "n_stems": 549,
+    "n_suffixes": 5,
+    "rank_exponent": 0.915,
+    "words_per_text": [
+     1,
+     3
+    ]
+   },
+   "script": {
+    "orthography": "alphabetic",
+    "word_dividers": false
+   },
+   "iters": 30000
+  },
+  {
+   "id": "read-alphabetic_short-t16000-1",
+   "stage": "read",
+   "family": "alphabetic_short",
+   "tokens": 16000,
+   "seed": 909016,
+   "expect": "read",
+   "language": {
+    "n_consonants": 11,
+    "n_vowels": 4,
+    "syllable_shapes": {
+     "CV": 0.54,
+     "CVC": 0.091,
+     "V": 0.064
+    },
+    "stem_syllables": [
+     1,
+     3
+    ],
+    "n_stems": 616,
+    "n_suffixes": 8,
+    "rank_exponent": 0.989,
+    "words_per_text": [
+     1,
+     3
+    ]
+   },
+   "script": {
+    "orthography": "alphabetic",
+    "word_dividers": false
+   },
+   "iters": 30000
+  },
+  {
+   "id": "read-alphabetic_short-t16000-2",
+   "stage": "read",
+   "family": "alphabetic_short",
+   "tokens": 16000,
+   "seed": 909017,
+   "expect": "read",
+   "language": {
+    "n_consonants": 17,
+    "n_vowels": 6,
+    "syllable_shapes": {
+     "CV": 0.491,
+     "CVC": 0.298,
+     "V": 0.156
+    },
+    "stem_syllables": [
+     1,
+     3
+    ],
+    "n_stems": 535,
+    "n_suffixes": 4,
+    "rank_exponent": 1.041,
+    "words_per_text": [
+     1,
+     3
+    ]
+   },
+   "script": {
+    "orthography": "alphabetic",
+    "word_dividers": false
+   },
+   "iters": 30000
+  },
+  {
+   "id": "read-consonantal_short-t500-0",
+   "stage": "read",
+   "family": "consonantal_short",
+   "tokens": 500,
+   "seed": 909018,
+   "expect": "read",
+   "language": {
+    "n_consonants": 18,
+    "n_vowels": 4,
+    "syllable_shapes": {
+     "CV": 0.711,
+     "CVC": 0.255,
+     "V": 0.092
+    },
+    "stem_syllables": [
+     1,
+     4
+    ],
+    "n_stems": 439,
+    "n_suffixes": 3,
+    "rank_exponent": 1.025,
+    "words_per_text": [
+     1,
+     3
+    ]
+   },
+   "script": {
+    "orthography": "abjad",
+    "word_dividers": false
+   },
+   "iters": 30000
+  },
+  {
+   "id": "read-consonantal_short-t500-1",
+   "stage": "read",
+   "family": "consonantal_short",
+   "tokens": 500,
+   "seed": 909019,
+   "expect": "read",
+   "language": {
+    "n_consonants": 12,
+    "n_vowels": 5,
+    "syllable_shapes": {
+     "CV": 0.495,
+     "CVC": 0.192,
+     "V": 0.064
+    },
+    "stem_syllables": [
+     1,
+     3
+    ],
+    "n_stems": 730,
+    "n_suffixes": 2,
+    "rank_exponent": 1.176,
+    "words_per_text": [
+     1,
+     3
+    ]
+   },
+   "script": {
+    "orthography": "abjad",
+    "word_dividers": false
+   },
+   "iters": 30000
+  },
+  {
+   "id": "read-consonantal_short-t500-2",
+   "stage": "read",
+   "family": "consonantal_short",
+   "tokens": 500,
+   "seed": 909020,
+   "expect": "read",
+   "language": {
+    "n_consonants": 16,
+    "n_vowels": 6,
+    "syllable_shapes": {
+     "CV": 0.535,
+     "CVC": 0.02,
+     "V": 0.179
+    },
+    "stem_syllables": [
+     1,
+     3
+    ],
+    "n_stems": 888,
+    "n_suffixes": 5,
+    "rank_exponent": 0.962,
+    "words_per_text": [
+     1,
+     3
+    ]
+   },
+   "script": {
+    "orthography": "abjad",
+    "word_dividers": false
+   },
+   "iters": 30000
+  },
+  {
+   "id": "read-consonantal_short-t1000-0",
+   "stage": "read",
+   "family": "consonantal_short",
+   "tokens": 1000,
+   "seed": 909021,
+   "expect": "read",
+   "language": {
+    "n_consonants": 17,
+    "n_vowels": 3,
+    "syllable_shapes": {
+     "CV": 0.674,
+     "CVC": 0.213,
+     "V": 0.058
+    },
+    "stem_syllables": [
+     1,
+     4
+    ],
+    "n_stems": 457,
+    "n_suffixes": 3,
+    "rank_exponent": 1.146,
+    "words_per_text": [
+     1,
+     3
+    ]
+   },
+   "script": {
+    "orthography": "abjad",
+    "word_dividers": false
+   },
+   "iters": 30000
+  },
+  {
+   "id": "read-consonantal_short-t1000-1",
+   "stage": "read",
+   "family": "consonantal_short",
+   "tokens": 1000,
+   "seed": 909022,
+   "expect": "read",
+   "language": {
+    "n_consonants": 16,
+    "n_vowels": 5,
+    "syllable_shapes": {
+     "CV": 0.539,
+     "CVC": 0.144,
+     "V": 0.151
+    },
+    "stem_syllables": [
+     1,
+     4
+    ],
+    "n_stems": 812,
+    "n_suffixes": 6,
+    "rank_exponent": 1.179,
+    "words_per_text": [
+     1,
+     3
+    ]
+   },
+   "script": {
+    "orthography": "abjad",
+    "word_dividers": false
+   },
+   "iters": 30000
+  },
+  {
+   "id": "read-consonantal_short-t1000-2",
+   "stage": "read",
+   "family": "consonantal_short",
+   "tokens": 1000,
+   "seed": 909023,
+   "expect": "read",
+   "language": {
+    "n_consonants": 14,
+    "n_vowels": 4,
+    "syllable_shapes": {
+     "CV": 0.509,
+     "CVC": 0.34,
+     "V": 0.118
+    },
+    "stem_syllables": [
+     1,
+     3
+    ],
+    "n_stems": 621,
+    "n_suffixes": 5,
+    "rank_exponent": 1.008,
+    "words_per_text": [
+     1,
+     3
+    ]
+   },
+   "script": {
+    "orthography": "abjad",
+    "word_dividers": false
+   },
+   "iters": 30000
+  },
+  {
+   "id": "read-consonantal_short-t2000-0",
+   "stage": "read",
+   "family": "consonantal_short",
+   "tokens": 2000,
+   "seed": 909024,
+   "expect": "read",
+   "language": {
+    "n_consonants": 12,
+    "n_vowels": 5,
+    "syllable_shapes": {
+     "CV": 0.636,
+     "CVC": 0.288,
+     "V": 0.104
+    },
+    "stem_syllables": [
+     1,
+     3
+    ],
+    "n_stems": 817,
+    "n_suffixes": 6,
+    "rank_exponent": 1.021,
+    "words_per_text": [
+     1,
+     3
+    ]
+   },
+   "script": {
+    "orthography": "abjad",
+    "word_dividers": false
+   },
+   "iters": 30000
+  },
+  {
+   "id": "read-consonantal_short-t2000-1",
+   "stage": "read",
+   "family": "consonantal_short",
+   "tokens": 2000,
+   "seed": 909025,
+   "expect": "read",
+   "language": {
+    "n_consonants": 12,
+    "n_vowels": 5,
+    "syllable_shapes": {
+     "CV": 0.624,
+     "CVC": 0.036,
+     "V": 0.19
+    },
+    "stem_syllables": [
+     1,
+     2
+    ],
+    "n_stems": 401,
+    "n_suffixes": 8,
+    "rank_exponent": 0.938,
+    "words_per_text": [
+     1,
+     3
+    ]
+   },
+   "script": {
+    "orthography": "abjad",
+    "word_dividers": false
+   },
+   "iters": 30000
+  },
+  {
+   "id": "read-consonantal_short-t2000-2",
+   "stage": "read",
+   "family": "consonantal_short",
+   "tokens": 2000,
+   "seed": 909026,
+   "expect": "read",
+   "language": {
+    "n_consonants": 10,
+    "n_vowels": 3,
+    "syllable_shapes": {
+     "CV": 0.769,
+     "CVC": 0.333,
+     "V": 0.196
+    },
+    "stem_syllables": [
+     1,
+     3
+    ],
+    "n_stems": 611,
+    "n_suffixes": 4,
+    "rank_exponent": 1.101,
+    "words_per_text": [
+     1,
+     3
+    ]
+   },
+   "script": {
+    "orthography": "abjad",
+    "word_dividers": false
+   },
+   "iters": 30000
+  },
+  {
+   "id": "read-consonantal_short-t4000-0",
+   "stage": "read",
+   "family": "consonantal_short",
+   "tokens": 4000,
+   "seed": 909027,
+   "expect": "read",
+   "language": {
+    "n_consonants": 9,
+    "n_vowels": 4,
+    "syllable_shapes": {
+     "CV": 0.731,
+     "CVC": 0.21,
+     "V": 0.073
+    },
+    "stem_syllables": [
+     1,
+     3
+    ],
+    "n_stems": 737,
+    "n_suffixes": 6,
+    "rank_exponent": 0.955,
+    "words_per_text": [
+     1,
+     3
+    ]
+   },
+   "script": {
+    "orthography": "abjad",
+    "word_dividers": false
+   },
+   "iters": 30000
+  },
+  {
+   "id": "read-consonantal_short-t4000-1",
+   "stage": "read",
+   "family": "consonantal_short",
+   "tokens": 4000,
+   "seed": 909028,
+   "expect": "read",
+   "language": {
+    "n_consonants": 9,
+    "n_vowels": 5,
+    "syllable_shapes": {
+     "CV": 0.559,
+     "CVC": 0.291,
+     "V": 0.103
+    },
+    "stem_syllables": [
+     1,
+     3
+    ],
+    "n_stems": 492,
+    "n_suffixes": 2,
+    "rank_exponent": 1.121,
+    "words_per_text": [
+     1,
+     3
+    ]
+   },
+   "script": {
+    "orthography": "abjad",
+    "word_dividers": false
+   },
+   "iters": 30000
+  },
+  {
+   "id": "read-consonantal_short-t4000-2",
+   "stage": "read",
+   "family": "consonantal_short",
+   "tokens": 4000,
+   "seed": 909029,
+   "expect": "read",
+   "language": {
+    "n_consonants": 9,
+    "n_vowels": 6,
+    "syllable_shapes": {
+     "CV": 0.425,
+     "CVC": 0.391,
+     "V": 0.098
+    },
+    "stem_syllables": [
+     1,
+     2
+    ],
+    "n_stems": 482,
+    "n_suffixes": 5,
+    "rank_exponent": 1.013,
+    "words_per_text": [
+     1,
+     3
+    ]
+   },
+   "script": {
+    "orthography": "abjad",
+    "word_dividers": false
+   },
+   "iters": 30000
+  },
+  {
+   "id": "read-consonantal_short-t8000-0",
+   "stage": "read",
+   "family": "consonantal_short",
+   "tokens": 8000,
+   "seed": 909030,
+   "expect": "read",
+   "language": {
+    "n_consonants": 16,
+    "n_vowels": 4,
+    "syllable_shapes": {
+     "CV": 0.452,
+     "CVC": 0.102,
+     "V": 0.081
+    },
+    "stem_syllables": [
+     1,
+     3
+    ],
+    "n_stems": 566,
+    "n_suffixes": 8,
+    "rank_exponent": 1.076,
+    "words_per_text": [
+     1,
+     3
+    ]
+   },
+   "script": {
+    "orthography": "abjad",
+    "word_dividers": false
+   },
+   "iters": 30000
+  },
+  {
+   "id": "read-consonantal_short-t8000-1",
+   "stage": "read",
+   "family": "consonantal_short",
+   "tokens": 8000,
+   "seed": 909031,
+   "expect": "read",
+   "language": {
+    "n_consonants": 16,
+    "n_vowels": 6,
+    "syllable_shapes": {
+     "CV": 0.65,
+     "CVC": 0.167,
+     "V": 0.088
+    },
+    "stem_syllables": [
+     1,
+     2
+    ],
+    "n_stems": 660,
+    "n_suffixes": 2,
+    "rank_exponent": 1.03,
+    "words_per_text": [
+     1,
+     3
+    ]
+   },
+   "script": {
+    "orthography": "abjad",
+    "word_dividers": false
+   },
+   "iters": 30000
+  },
+  {
+   "id": "read-consonantal_short-t8000-2",
+   "stage": "read",
+   "family": "consonantal_short",
+   "tokens": 8000,
+   "seed": 909032,
+   "expect": "read",
+   "language": {
+    "n_consonants": 10,
+    "n_vowels": 5,
+    "syllable_shapes": {
+     "CV": 0.669,
+     "CVC": 0.138,
+     "V": 0.088
+    },
+    "stem_syllables": [
+     1,
+     3
+    ],
+    "n_stems": 512,
+    "n_suffixes": 3,
+    "rank_exponent": 1.145,
+    "words_per_text": [
+     1,
+     3
+    ]
+   },
+   "script": {
+    "orthography": "abjad",
+    "word_dividers": false
+   },
+   "iters": 30000
+  },
+  {
+   "id": "read-consonantal_short-t16000-0",
+   "stage": "read",
+   "family": "consonantal_short",
+   "tokens": 16000,
+   "seed": 909033,
+   "expect": "read",
+   "language": {
+    "n_consonants": 8,
+    "n_vowels": 4,
+    "syllable_shapes": {
+     "CV": 0.761,
+     "CVC": 0.313,
+     "V": 0.175
+    },
+    "stem_syllables": [
+     1,
+     2
+    ],
+    "n_stems": 716,
+    "n_suffixes": 8,
+    "rank_exponent": 1.045,
+    "words_per_text": [
+     1,
+     3
+    ]
+   },
+   "script": {
+    "orthography": "abjad",
+    "word_dividers": false
+   },
+   "iters": 30000
+  },
+  {
+   "id": "read-consonantal_short-t16000-1",
+   "stage": "read",
+   "family": "consonantal_short",
+   "tokens": 16000,
+   "seed": 909034,
+   "expect": "read",
+   "language": {
+    "n_consonants": 13,
+    "n_vowels": 5,
+    "syllable_shapes": {
+     "CV": 0.523,
+     "CVC": 0.275,
+     "V": 0.126
+    },
+    "stem_syllables": [
+     1,
+     2
+    ],
+    "n_stems": 865,
+    "n_suffixes": 4,
+    "rank_exponent": 1.096,
+    "words_per_text": [
+     1,
+     3
+    ]
+   },
+   "script": {
+    "orthography": "abjad",
+    "word_dividers": false
+   },
+   "iters": 30000
+  },
+  {
+   "id": "read-consonantal_short-t16000-2",
+   "stage": "read",
+   "family": "consonantal_short",
+   "tokens": 16000,
+   "seed": 909035,
+   "expect": "read",
+   "language": {
+    "n_consonants": 15,
+    "n_vowels": 3,
+    "syllable_shapes": {
+     "CV": 0.574,
+     "CVC": 0.4,
+     "V": 0.184
+    },
+    "stem_syllables": [
+     1,
+     4
+    ],
+    "n_stems": 737,
+    "n_suffixes": 3,
+    "rank_exponent": 1.082,
+    "words_per_text": [
+     1,
+     3
+    ]
+   },
+   "script": {
+    "orthography": "abjad",
+    "word_dividers": false
+   },
+   "iters": 30000
+  },
+  {
+   "id": "read-syllabic_short-t500-0",
+   "stage": "read",
+   "family": "syllabic_short",
+   "tokens": 500,
+   "seed": 909036,
+   "expect": "read",
+   "language": {
+    "n_consonants": 17,
+    "n_vowels": 4,
+    "syllable_shapes": {
+     "CV": 0.442,
+     "CVC": 0.319,
+     "V": 0.189
+    },
+    "stem_syllables": [
+     1,
+     2
+    ],
+    "n_stems": 890,
+    "n_suffixes": 8,
+    "rank_exponent": 1.143,
+    "words_per_text": [
+     1,
+     3
+    ]
+   },
+   "script": {
+    "orthography": "syllabic_cv",
+    "word_dividers": false,
+    "coda": "drop"
+   },
+   "iters": 150000
+  },
+  {
+   "id": "read-syllabic_short-t500-1",
+   "stage": "read",
+   "family": "syllabic_short",
+   "tokens": 500,
+   "seed": 909037,
+   "expect": "read",
+   "language": {
+    "n_consonants": 17,
+    "n_vowels": 6,
+    "syllable_shapes": {
+     "CV": 0.634,
+     "CVC": 0.119,
+     "V": 0.154
+    },
+    "stem_syllables": [
+     1,
+     2
+    ],
+    "n_stems": 570,
+    "n_suffixes": 7,
+    "rank_exponent": 0.923,
+    "words_per_text": [
+     1,
+     3
+    ]
+   },
+   "script": {
+    "orthography": "syllabic_cv",
+    "word_dividers": false,
+    "coda": "echo"
+   },
+   "iters": 150000
+  },
+  {
+   "id": "read-syllabic_short-t500-2",
+   "stage": "read",
+   "family": "syllabic_short",
+   "tokens": 500,
+   "seed": 909038,
+   "expect": "read",
+   "language": {
+    "n_consonants": 18,
+    "n_vowels": 4,
+    "syllable_shapes": {
+     "CV": 0.573,
+     "CVC": 0.032,
+     "V": 0.171
+    },
+    "stem_syllables": [
+     1,
+     3
+    ],
+    "n_stems": 641,
+    "n_suffixes": 2,
+    "rank_exponent": 1.027,
+    "words_per_text": [
+     1,
+     3
+    ]
+   },
+   "script": {
+    "orthography": "syllabic_cv",
+    "word_dividers": false,
+    "coda": "drop"
+   },
+   "iters": 150000
+  },
+  {
+   "id": "read-syllabic_short-t1000-0",
+   "stage": "read",
+   "family": "syllabic_short",
+   "tokens": 1000,
+   "seed": 909039,
+   "expect": "read",
+   "language": {
+    "n_consonants": 9,
+    "n_vowels": 5,
+    "syllable_shapes": {
+     "CV": 0.738,
+     "CVC": 0.098,
+     "V": 0.075
+    },
+    "stem_syllables": [
+     1,
+     2
+    ],
+    "n_stems": 836,
+    "n_suffixes": 4,
+    "rank_exponent": 1.157,
+    "words_per_text": [
+     1,
+     3
+    ]
+   },
+   "script": {
+    "orthography": "syllabic_cv",
+    "word_dividers": false,
+    "coda": "drop"
+   },
+   "iters": 150000
+  },
+  {
+   "id": "read-syllabic_short-t1000-1",
+   "stage": "read",
+   "family": "syllabic_short",
+   "tokens": 1000,
+   "seed": 909040,
+   "expect": "read",
+   "language": {
+    "n_consonants": 18,
+    "n_vowels": 5,
+    "syllable_shapes": {
+     "CV": 0.599,
+     "CVC": 0.191,
+     "V": 0.079
+    },
+    "stem_syllables": [
+     1,
+     4
+    ],
+    "n_stems": 737,
+    "n_suffixes": 5,
+    "rank_exponent": 0.926,
+    "words_per_text": [
+     1,
+     3
+    ]
+   },
+   "script": {
+    "orthography": "syllabic_cv",
+    "word_dividers": false,
+    "coda": "echo"
+   },
+   "iters": 150000
+  },
+  {
+   "id": "read-syllabic_short-t1000-2",
+   "stage": "read",
+   "family": "syllabic_short",
+   "tokens": 1000,
+   "seed": 909041,
+   "expect": "read",
+   "language": {
+    "n_consonants": 10,
+    "n_vowels": 3,
+    "syllable_shapes": {
+     "CV": 0.717,
+     "CVC": 0.183,
+     "V": 0.09
+    },
+    "stem_syllables": [
+     1,
+     2
+    ],
+    "n_stems": 441,
+    "n_suffixes": 7,
+    "rank_exponent": 0.974,
+    "words_per_text": [
+     1,
+     3
+    ]
+   },
+   "script": {
+    "orthography": "syllabic_cv",
+    "word_dividers": false,
+    "coda": "echo"
+   },
+   "iters": 150000
+  },
+  {
+   "id": "read-syllabic_short-t2000-0",
+   "stage": "read",
+   "family": "syllabic_short",
+   "tokens": 2000,
+   "seed": 909042,
+   "expect": "read",
+   "language": {
+    "n_consonants": 11,
+    "n_vowels": 5,
+    "syllable_shapes": {
+     "CV": 0.749,
+     "CVC": 0.154,
+     "V": 0.127
+    },
+    "stem_syllables": [
+     1,
+     3
+    ],
+    "n_stems": 407,
+    "n_suffixes": 2,
+    "rank_exponent": 1.151,
+    "words_per_text": [
+     1,
+     3
+    ]
+   },
+   "script": {
+    "orthography": "syllabic_cv",
+    "word_dividers": false,
+    "coda": "echo"
+   },
+   "iters": 150000
+  },
+  {
+   "id": "read-syllabic_short-t2000-1",
+   "stage": "read",
+   "family": "syllabic_short",
+   "tokens": 2000,
+   "seed": 909043,
+   "expect": "read",
+   "language": {
+    "n_consonants": 14,
+    "n_vowels": 3,
+    "syllable_shapes": {
+     "CV": 0.485,
+     "CVC": 0.034,
+     "V": 0.106
+    },
+    "stem_syllables": [
+     1,
+     3
+    ],
+    "n_stems": 515,
+    "n_suffixes": 8,
+    "rank_exponent": 0.994,
+    "words_per_text": [
+     1,
+     3
+    ]
+   },
+   "script": {
+    "orthography": "syllabic_cv",
+    "word_dividers": false,
+    "coda": "echo"
+   },
+   "iters": 150000
+  },
+  {
+   "id": "read-syllabic_short-t2000-2",
+   "stage": "read",
+   "family": "syllabic_short",
+   "tokens": 2000,
+   "seed": 909044,
+   "expect": "read",
+   "language": {
+    "n_consonants": 8,
+    "n_vowels": 4,
+    "syllable_shapes": {
+     "CV": 0.59,
+     "CVC": 0.133,
+     "V": 0.092
+    },
+    "stem_syllables": [
+     1,
+     2
+    ],
+    "n_stems": 492,
+    "n_suffixes": 8,
+    "rank_exponent": 1.105,
+    "words_per_text": [
+     1,
+     3
+    ]
+   },
+   "script": {
+    "orthography": "syllabic_cv",
+    "word_dividers": false,
+    "coda": "drop"
+   },
+   "iters": 150000
+  },
+  {
+   "id": "read-syllabic_short-t4000-0",
+   "stage": "read",
+   "family": "syllabic_short",
+   "tokens": 4000,
+   "seed": 909045,
+   "expect": "read",
+   "language": {
+    "n_consonants": 17,
+    "n_vowels": 5,
+    "syllable_shapes": {
+     "CV": 0.778,
+     "CVC": 0.299,
+     "V": 0.165
+    },
+    "stem_syllables": [
+     1,
+     2
+    ],
+    "n_stems": 885,
+    "n_suffixes": 2,
+    "rank_exponent": 1.199,
+    "words_per_text": [
+     1,
+     3
+    ]
+   },
+   "script": {
+    "orthography": "syllabic_cv",
+    "word_dividers": false,
+    "coda": "drop"
+   },
+   "iters": 150000
+  },
+  {
+   "id": "read-syllabic_short-t4000-1",
+   "stage": "read",
+   "family": "syllabic_short",
+   "tokens": 4000,
+   "seed": 909046,
+   "expect": "read",
+   "language": {
+    "n_consonants": 14,
+    "n_vowels": 3,
+    "syllable_shapes": {
+     "CV": 0.492,
+     "CVC": 0.207,
+     "V": 0.189
+    },
+    "stem_syllables": [
+     1,
+     3
+    ],
+    "n_stems": 781,
+    "n_suffixes": 3,
+    "rank_exponent": 0.998,
+    "words_per_text": [
+     1,
+     3
+    ]
+   },
+   "script": {
+    "orthography": "syllabic_cv",
+    "word_dividers": false,
+    "coda": "drop"
+   },
+   "iters": 150000
+  },
+  {
+   "id": "read-syllabic_short-t4000-2",
+   "stage": "read",
+   "family": "syllabic_short",
+   "tokens": 4000,
+   "seed": 909047,
+   "expect": "read",
+   "language": {
+    "n_consonants": 17,
+    "n_vowels": 5,
+    "syllable_shapes": {
+     "CV": 0.591,
+     "CVC": 0.223,
+     "V": 0.089
+    },
+    "stem_syllables": [
+     1,
+     2
+    ],
+    "n_stems": 537,
+    "n_suffixes": 2,
+    "rank_exponent": 0.908,
+    "words_per_text": [
+     1,
+     3
+    ]
+   },
+   "script": {
+    "orthography": "syllabic_cv",
+    "word_dividers": false,
+    "coda": "drop"
+   },
+   "iters": 150000
+  },
+  {
+   "id": "read-syllabic_short-t8000-0",
+   "stage": "read",
+   "family": "syllabic_short",
+   "tokens": 8000,
+   "seed": 909048,
+   "expect": "read",
+   "language": {
+    "n_consonants": 16,
+    "n_vowels": 4,
+    "syllable_shapes": {
+     "CV": 0.679,
+     "CVC": 0.374,
+     "V": 0.19
+    },
+    "stem_syllables": [
+     1,
+     2
+    ],
+    "n_stems": 625,
+    "n_suffixes": 5,
+    "rank_exponent": 1.041,
+    "words_per_text": [
+     1,
+     3
+    ]
+   },
+   "script": {
+    "orthography": "syllabic_cv",
+    "word_dividers": false,
+    "coda": "echo"
+   },
+   "iters": 150000
+  },
+  {
+   "id": "read-syllabic_short-t8000-1",
+   "stage": "read",
+   "family": "syllabic_short",
+   "tokens": 8000,
+   "seed": 909049,
+   "expect": "read",
+   "language": {
+    "n_consonants": 16,
+    "n_vowels": 5,
+    "syllable_shapes": {
+     "CV": 0.604,
+     "CVC": 0.186,
+     "V": 0.097
+    },
+    "stem_syllables": [
+     1,
+     3
+    ],
+    "n_stems": 804,
+    "n_suffixes": 5,
+    "rank_exponent": 1.184,
+    "words_per_text": [
+     1,
+     3
+    ]
+   },
+   "script": {
+    "orthography": "syllabic_cv",
+    "word_dividers": false,
+    "coda": "echo"
+   },
+   "iters": 150000
+  },
+  {
+   "id": "read-syllabic_short-t8000-2",
+   "stage": "read",
+   "family": "syllabic_short",
+   "tokens": 8000,
+   "seed": 909050,
+   "expect": "read",
+   "language": {
+    "n_consonants": 17,
+    "n_vowels": 5,
+    "syllable_shapes": {
+     "CV": 0.611,
+     "CVC": 0.241,
+     "V": 0.149
+    },
+    "stem_syllables": [
+     1,
+     3
+    ],
+    "n_stems": 484,
+    "n_suffixes": 4,
+    "rank_exponent": 0.931,
+    "words_per_text": [
+     1,
+     3
+    ]
+   },
+   "script": {
+    "orthography": "syllabic_cv",
+    "word_dividers": false,
+    "coda": "drop"
+   },
+   "iters": 150000
+  },
+  {
+   "id": "read-syllabic_short-t16000-0",
+   "stage": "read",
+   "family": "syllabic_short",
+   "tokens": 16000,
+   "seed": 909051,
+   "expect": "read",
+   "language": {
+    "n_consonants": 15,
+    "n_vowels": 4,
+    "syllable_shapes": {
+     "CV": 0.495,
+     "CVC": 0.061,
+     "V": 0.057
+    },
+    "stem_syllables": [
+     1,
+     2
+    ],
+    "n_stems": 484,
+    "n_suffixes": 4,
+    "rank_exponent": 0.977,
+    "words_per_text": [
+     1,
+     3
+    ]
+   },
+   "script": {
+    "orthography": "syllabic_cv",
+    "word_dividers": false,
+    "coda": "drop"
+   },
+   "iters": 150000
+  },
+  {
+   "id": "read-syllabic_short-t16000-1",
+   "stage": "read",
+   "family": "syllabic_short",
+   "tokens": 16000,
+   "seed": 909052,
+   "expect": "read",
+   "language": {
+    "n_consonants": 17,
+    "n_vowels": 6,
+    "syllable_shapes": {
+     "CV": 0.757,
+     "CVC": 0.043,
+     "V": 0.152
+    },
+    "stem_syllables": [
+     1,
+     2
+    ],
+    "n_stems": 513,
+    "n_suffixes": 4,
+    "rank_exponent": 1.078,
+    "words_per_text": [
+     1,
+     3
+    ]
+   },
+   "script": {
+    "orthography": "syllabic_cv",
+    "word_dividers": false,
+    "coda": "drop"
+   },
+   "iters": 150000
+  },
+  {
+   "id": "read-syllabic_short-t16000-2",
+   "stage": "read",
+   "family": "syllabic_short",
+   "tokens": 16000,
+   "seed": 909053,
+   "expect": "read",
+   "language": {
+    "n_consonants": 9,
+    "n_vowels": 5,
+    "syllable_shapes": {
+     "CV": 0.49,
+     "CVC": 0.211,
+     "V": 0.16
+    },
+    "stem_syllables": [
+     1,
+     2
+    ],
+    "n_stems": 888,
+    "n_suffixes": 5,
+    "rank_exponent": 0.985,
+    "words_per_text": [
+     1,
+     3
+    ]
+   },
+   "script": {
+    "orthography": "syllabic_cv",
+    "word_dividers": false,
+    "coda": "echo"
+   },
+   "iters": 150000
+  },
+  {
+   "id": "read-logosyllabic_short-t500-0",
+   "stage": "read",
+   "family": "logosyllabic_short",
+   "tokens": 500,
+   "seed": 909054,
+   "expect": "read",
+   "language": {
+    "n_consonants": 11,
+    "n_vowels": 4,
+    "syllable_shapes": {
+     "CV": 0.554,
+     "CVC": 0.103,
+     "V": 0.175
+    },
+    "stem_syllables": [
+     1,
+     3
+    ],
+    "n_stems": 636,
+    "n_suffixes": 7,
+    "rank_exponent": 1.052,
+    "words_per_text": [
+     1,
+     3
+    ]
+   },
+   "script": {
+    "orthography": "syllabic_cv",
+    "word_dividers": false,
+    "coda": "echo",
+    "n_logograms": 64,
+    "p_logogram_use": 0.839
+   },
+   "iters": 150000
+  },
+  {
+   "id": "read-logosyllabic_short-t500-1",
+   "stage": "read",
+   "family": "logosyllabic_short",
+   "tokens": 500,
+   "seed": 909055,
+   "expect": "read",
+   "language": {
+    "n_consonants": 10,
+    "n_vowels": 4,
+    "syllable_shapes": {
+     "CV": 0.454,
+     "CVC": 0.096,
+     "V": 0.086
+    },
+    "stem_syllables": [
+     1,
+     4
+    ],
+    "n_stems": 790,
+    "n_suffixes": 5,
+    "rank_exponent": 1.16,
+    "words_per_text": [
+     1,
+     3
+    ]
+   },
+   "script": {
+    "orthography": "syllabic_cv",
+    "word_dividers": false,
+    "coda": "drop",
+    "n_logograms": 88,
+    "p_logogram_use": 0.766
+   },
+   "iters": 150000
+  },
+  {
+   "id": "read-logosyllabic_short-t500-2",
+   "stage": "read",
+   "family": "logosyllabic_short",
+   "tokens": 500,
+   "seed": 909056,
+   "expect": "read",
+   "language": {
+    "n_consonants": 14,
+    "n_vowels": 3,
+    "syllable_shapes": {
+     "CV": 0.539,
+     "CVC": 0.014,
+     "V": 0.192
+    },
+    "stem_syllables": [
+     1,
+     3
+    ],
+    "n_stems": 726,
+    "n_suffixes": 5,
+    "rank_exponent": 0.955,
+    "words_per_text": [
+     1,
+     3
+    ]
+   },
+   "script": {
+    "orthography": "syllabic_cv",
+    "word_dividers": false,
+    "coda": "echo",
+    "n_logograms": 84,
+    "p_logogram_use": 0.699
+   },
+   "iters": 150000
+  },
+  {
+   "id": "read-logosyllabic_short-t1000-0",
+   "stage": "read",
+   "family": "logosyllabic_short",
+   "tokens": 1000,
+   "seed": 909057,
+   "expect": "read",
+   "language": {
+    "n_consonants": 14,
+    "n_vowels": 3,
+    "syllable_shapes": {
+     "CV": 0.513,
+     "CVC": 0.191,
+     "V": 0.187
+    },
+    "stem_syllables": [
+     1,
+     4
+    ],
+    "n_stems": 718,
+    "n_suffixes": 5,
+    "rank_exponent": 1.094,
+    "words_per_text": [
+     1,
+     3
+    ]
+   },
+   "script": {
+    "orthography": "syllabic_cv",
+    "word_dividers": false,
+    "coda": "echo",
+    "n_logograms": 69,
+    "p_logogram_use": 0.888
+   },
+   "iters": 150000
+  },
+  {
+   "id": "read-logosyllabic_short-t1000-1",
+   "stage": "read",
+   "family": "logosyllabic_short",
+   "tokens": 1000,
+   "seed": 909058,
+   "expect": "read",
+   "language": {
+    "n_consonants": 10,
+    "n_vowels": 3,
+    "syllable_shapes": {
+     "CV": 0.453,
+     "CVC": 0.222,
+     "V": 0.058
+    },
+    "stem_syllables": [
+     1,
+     3
+    ],
+    "n_stems": 624,
+    "n_suffixes": 6,
+    "rank_exponent": 0.977,
+    "words_per_text": [
+     1,
+     3
+    ]
+   },
+   "script": {
+    "orthography": "syllabic_cv",
+    "word_dividers": false,
+    "coda": "echo",
+    "n_logograms": 81,
+    "p_logogram_use": 0.762
+   },
+   "iters": 150000
+  },
+  {
+   "id": "read-logosyllabic_short-t1000-2",
+   "stage": "read",
+   "family": "logosyllabic_short",
+   "tokens": 1000,
+   "seed": 909059,
+   "expect": "read",
+   "language": {
+    "n_consonants": 15,
+    "n_vowels": 3,
+    "syllable_shapes": {
+     "CV": 0.583,
+     "CVC": 0.375,
+     "V": 0.179
+    },
+    "stem_syllables": [
+     1,
+     3
+    ],
+    "n_stems": 559,
+    "n_suffixes": 8,
+    "rank_exponent": 1.158,
+    "words_per_text": [
+     1,
+     3
+    ]
+   },
+   "script": {
+    "orthography": "syllabic_cv",
+    "word_dividers": false,
+    "coda": "drop",
+    "n_logograms": 89,
+    "p_logogram_use": 0.824
+   },
+   "iters": 150000
+  },
+  {
+   "id": "read-logosyllabic_short-t2000-0",
+   "stage": "read",
+   "family": "logosyllabic_short",
+   "tokens": 2000,
+   "seed": 909060,
+   "expect": "read",
+   "language": {
+    "n_consonants": 10,
+    "n_vowels": 3,
+    "syllable_shapes": {
+     "CV": 0.451,
+     "CVC": 0.219,
+     "V": 0.113
+    },
+    "stem_syllables": [
+     1,
+     2
+    ],
+    "n_stems": 577,
+    "n_suffixes": 3,
+    "rank_exponent": 1.107,
+    "words_per_text": [
+     1,
+     3
+    ]
+   },
+   "script": {
+    "orthography": "syllabic_cv",
+    "word_dividers": false,
+    "coda": "echo",
+    "n_logograms": 93,
+    "p_logogram_use": 0.85
+   },
+   "iters": 150000
+  },
+  {
+   "id": "read-logosyllabic_short-t2000-1",
+   "stage": "read",
+   "family": "logosyllabic_short",
+   "tokens": 2000,
+   "seed": 909061,
+   "expect": "read",
+   "language": {
+    "n_consonants": 15,
+    "n_vowels": 3,
+    "syllable_shapes": {
+     "CV": 0.668,
+     "CVC": 0.279,
+     "V": 0.06
+    },
+    "stem_syllables": [
+     1,
+     3
+    ],
+    "n_stems": 401,
+    "n_suffixes": 4,
+    "rank_exponent": 1.036,
+    "words_per_text": [
+     1,
+     3
+    ]
+   },
+   "script": {
+    "orthography": "syllabic_cv",
+    "word_dividers": false,
+    "coda": "drop",
+    "n_logograms": 98,
+    "p_logogram_use": 0.806
+   },
+   "iters": 150000
+  },
+  {
+   "id": "read-logosyllabic_short-t2000-2",
+   "stage": "read",
+   "family": "logosyllabic_short",
+   "tokens": 2000,
+   "seed": 909062,
+   "expect": "read",
+   "language": {
+    "n_consonants": 10,
+    "n_vowels": 3,
+    "syllable_shapes": {
+     "CV": 0.683,
+     "CVC": 0.055,
+     "V": 0.072
+    },
+    "stem_syllables": [
+     1,
+     2
+    ],
+    "n_stems": 642,
+    "n_suffixes": 8,
+    "rank_exponent": 0.963,
+    "words_per_text": [
+     1,
+     3
+    ]
+   },
+   "script": {
+    "orthography": "syllabic_cv",
+    "word_dividers": false,
+    "coda": "drop",
+    "n_logograms": 70,
+    "p_logogram_use": 0.725
+   },
+   "iters": 150000
+  },
+  {
+   "id": "read-logosyllabic_short-t4000-0",
+   "stage": "read",
+   "family": "logosyllabic_short",
+   "tokens": 4000,
+   "seed": 909063,
+   "expect": "read",
+   "language": {
+    "n_consonants": 13,
+    "n_vowels": 5,
+    "syllable_shapes": {
+     "CV": 0.421,
+     "CVC": 0.249,
+     "V": 0.124
+    },
+    "stem_syllables": [
+     1,
+     2
+    ],
+    "n_stems": 848,
+    "n_suffixes": 2,
+    "rank_exponent": 1.146,
+    "words_per_text": [
+     1,
+     3
+    ]
+   },
+   "script": {
+    "orthography": "syllabic_cv",
+    "word_dividers": false,
+    "coda": "echo",
+    "n_logograms": 88,
+    "p_logogram_use": 0.74
+   },
+   "iters": 150000
+  },
+  {
+   "id": "read-logosyllabic_short-t4000-1",
+   "stage": "read",
+   "family": "logosyllabic_short",
+   "tokens": 4000,
+   "seed": 909064,
+   "expect": "read",
+   "language": {
+    "n_consonants": 14,
+    "n_vowels": 6,
+    "syllable_shapes": {
+     "CV": 0.445,
+     "CVC": 0.196,
+     "V": 0.094
+    },
+    "stem_syllables": [
+     1,
+     3
+    ],
+    "n_stems": 518,
+    "n_suffixes": 5,
+    "rank_exponent": 1.099,
+    "words_per_text": [
+     1,
+     3
+    ]
+   },
+   "script": {
+    "orthography": "syllabic_cv",
+    "word_dividers": false,
+    "coda": "drop",
+    "n_logograms": 59,
+    "p_logogram_use": 0.71
+   },
+   "iters": 150000
+  },
+  {
+   "id": "read-logosyllabic_short-t4000-2",
+   "stage": "read",
+   "family": "logosyllabic_short",
+   "tokens": 4000,
+   "seed": 909065,
+   "expect": "read",
+   "language": {
+    "n_consonants": 8,
+    "n_vowels": 3,
+    "syllable_shapes": {
+     "CV": 0.594,
+     "CVC": 0.369,
+     "V": 0.129
+    },
+    "stem_syllables": [
+     1,
+     3
+    ],
+    "n_stems": 643,
+    "n_suffixes": 8,
+    "rank_exponent": 0.945,
+    "words_per_text": [
+     1,
+     3
+    ]
+   },
+   "script": {
+    "orthography": "syllabic_cv",
+    "word_dividers": false,
+    "coda": "drop",
+    "n_logograms": 94,
+    "p_logogram_use": 0.886
+   },
+   "iters": 150000
+  },
+  {
+   "id": "read-logosyllabic_short-t8000-0",
+   "stage": "read",
+   "family": "logosyllabic_short",
+   "tokens": 8000,
+   "seed": 909066,
+   "expect": "read",
+   "language": {
+    "n_consonants": 10,
+    "n_vowels": 4,
+    "syllable_shapes": {
+     "CV": 0.76,
+     "CVC": 0.163,
+     "V": 0.102
+    },
+    "stem_syllables": [
+     1,
+     2
+    ],
+    "n_stems": 486,
+    "n_suffixes": 8,
+    "rank_exponent": 0.912,
+    "words_per_text": [
+     1,
+     3
+    ]
+   },
+   "script": {
+    "orthography": "syllabic_cv",
+    "word_dividers": false,
+    "coda": "drop",
+    "n_logograms": 87,
+    "p_logogram_use": 0.728
+   },
+   "iters": 150000
+  },
+  {
+   "id": "read-logosyllabic_short-t8000-1",
+   "stage": "read",
+   "family": "logosyllabic_short",
+   "tokens": 8000,
+   "seed": 909067,
+   "expect": "read",
+   "language": {
+    "n_consonants": 11,
+    "n_vowels": 4,
+    "syllable_shapes": {
+     "CV": 0.779,
+     "CVC": 0.263,
+     "V": 0.122
+    },
+    "stem_syllables": [
+     1,
+     2
+    ],
+    "n_stems": 400,
+    "n_suffixes": 7,
+    "rank_exponent": 0.933,
+    "words_per_text": [
+     1,
+     3
+    ]
+   },
+   "script": {
+    "orthography": "syllabic_cv",
+    "word_dividers": false,
+    "coda": "echo",
+    "n_logograms": 84,
+    "p_logogram_use": 0.642
+   },
+   "iters": 150000
+  },
+  {
+   "id": "read-logosyllabic_short-t8000-2",
+   "stage": "read",
+   "family": "logosyllabic_short",
+   "tokens": 8000,
+   "seed": 909068,
+   "expect": "read",
+   "language": {
+    "n_consonants": 13,
+    "n_vowels": 6,
+    "syllable_shapes": {
+     "CV": 0.565,
+     "CVC": 0.354,
+     "V": 0.104
+    },
+    "stem_syllables": [
+     1,
+     4
+    ],
+    "n_stems": 667,
+    "n_suffixes": 5,
+    "rank_exponent": 1.135,
+    "words_per_text": [
+     1,
+     3
+    ]
+   },
+   "script": {
+    "orthography": "syllabic_cv",
+    "word_dividers": false,
+    "coda": "drop",
+    "n_logograms": 59,
+    "p_logogram_use": 0.739
+   },
+   "iters": 150000
+  },
+  {
+   "id": "read-logosyllabic_short-t16000-0",
+   "stage": "read",
+   "family": "logosyllabic_short",
+   "tokens": 16000,
+   "seed": 909069,
+   "expect": "read",
+   "language": {
+    "n_consonants": 10,
+    "n_vowels": 3,
+    "syllable_shapes": {
+     "CV": 0.67,
+     "CVC": 0.141,
+     "V": 0.069
+    },
+    "stem_syllables": [
+     1,
+     2
+    ],
+    "n_stems": 770,
+    "n_suffixes": 6,
+    "rank_exponent": 1.062,
+    "words_per_text": [
+     1,
+     3
+    ]
+   },
+   "script": {
+    "orthography": "syllabic_cv",
+    "word_dividers": false,
+    "coda": "drop",
+    "n_logograms": 71,
+    "p_logogram_use": 0.838
+   },
+   "iters": 150000
+  },
+  {
+   "id": "read-logosyllabic_short-t16000-1",
+   "stage": "read",
+   "family": "logosyllabic_short",
+   "tokens": 16000,
+   "seed": 909070,
+   "expect": "read",
+   "language": {
+    "n_consonants": 18,
+    "n_vowels": 3,
+    "syllable_shapes": {
+     "CV": 0.618,
+     "CVC": 0.047,
+     "V": 0.181
+    },
+    "stem_syllables": [
+     1,
+     2
+    ],
+    "n_stems": 840,
+    "n_suffixes": 8,
+    "rank_exponent": 1.191,
+    "words_per_text": [
+     1,
+     3
+    ]
+   },
+   "script": {
+    "orthography": "syllabic_cv",
+    "word_dividers": false,
+    "coda": "echo",
+    "n_logograms": 71,
+    "p_logogram_use": 0.698
+   },
+   "iters": 150000
+  },
+  {
+   "id": "read-logosyllabic_short-t16000-2",
+   "stage": "read",
+   "family": "logosyllabic_short",
+   "tokens": 16000,
+   "seed": 909071,
+   "expect": "read",
+   "language": {
+    "n_consonants": 8,
+    "n_vowels": 5,
+    "syllable_shapes": {
+     "CV": 0.593,
+     "CVC": 0.175,
+     "V": 0.187
+    },
+    "stem_syllables": [
+     1,
+     4
+    ],
+    "n_stems": 843,
+    "n_suffixes": 2,
+    "rank_exponent": 1.138,
+    "words_per_text": [
+     1,
+     3
+    ]
+   },
+   "script": {
+    "orthography": "syllabic_cv",
+    "word_dividers": false,
+    "coda": "echo",
+    "n_logograms": 56,
+    "p_logogram_use": 0.858
+   },
+   "iters": 150000
+  },
+  {
+   "id": "read-logosyllabic_large_short-t500-0",
+   "stage": "read",
+   "family": "logosyllabic_large_short",
+   "tokens": 500,
+   "seed": 909072,
+   "expect": "read",
+   "language": {
+    "n_consonants": 17,
+    "n_vowels": 6,
+    "syllable_shapes": {
+     "CV": 0.551,
+     "CVC": 0.123,
+     "V": 0.197
+    },
+    "stem_syllables": [
+     1,
+     2
+    ],
+    "n_stems": 937,
+    "n_suffixes": 2,
+    "rank_exponent": 1.141,
+    "words_per_text": [
+     1,
+     3
+    ]
+   },
+   "script": {
+    "orthography": "syllabic_cv",
+    "word_dividers": false,
+    "coda": "echo",
+    "n_logograms": 283,
+    "p_logogram_use": 0.815
+   },
+   "iters": 150000
+  },
+  {
+   "id": "read-logosyllabic_large_short-t500-1",
+   "stage": "read",
+   "family": "logosyllabic_large_short",
+   "tokens": 500,
+   "seed": 909073,
+   "expect": "read",
+   "language": {
+    "n_consonants": 11,
+    "n_vowels": 5,
+    "syllable_shapes": {
+     "CV": 0.764,
+     "CVC": 0.242,
+     "V": 0.095
+    },
+    "stem_syllables": [
+     1,
+     2
+    ],
+    "n_stems": 910,
+    "n_suffixes": 2,
+    "rank_exponent": 1.066,
+    "words_per_text": [
+     1,
+     3
+    ]
+   },
+   "script": {
+    "orthography": "syllabic_cv",
+    "word_dividers": false,
+    "coda": "echo",
+    "n_logograms": 238,
+    "p_logogram_use": 0.807
+   },
+   "iters": 150000
+  },
+  {
+   "id": "read-logosyllabic_large_short-t500-2",
+   "stage": "read",
+   "family": "logosyllabic_large_short",
+   "tokens": 500,
+   "seed": 909074,
+   "expect": "read",
+   "language": {
+    "n_consonants": 12,
+    "n_vowels": 4,
+    "syllable_shapes": {
+     "CV": 0.794,
+     "CVC": 0.235,
+     "V": 0.121
+    },
+    "stem_syllables": [
+     1,
+     3
+    ],
+    "n_stems": 821,
+    "n_suffixes": 6,
+    "rank_exponent": 1.097,
+    "words_per_text": [
+     1,
+     3
+    ]
+   },
+   "script": {
+    "orthography": "syllabic_cv",
+    "word_dividers": false,
+    "coda": "drop",
+    "n_logograms": 271,
+    "p_logogram_use": 0.864
+   },
+   "iters": 150000
+  },
+  {
+   "id": "read-logosyllabic_large_short-t1000-0",
+   "stage": "read",
+   "family": "logosyllabic_large_short",
+   "tokens": 1000,
+   "seed": 909075,
+   "expect": "read",
+   "language": {
+    "n_consonants": 11,
+    "n_vowels": 3,
+    "syllable_shapes": {
+     "CV": 0.663,
+     "CVC": 0.041,
+     "V": 0.173
+    },
+    "stem_syllables": [
+     1,
+     2
+    ],
+    "n_stems": 786,
+    "n_suffixes": 6,
+    "rank_exponent": 1.186,
+    "words_per_text": [
+     1,
+     3
+    ]
+   },
+   "script": {
+    "orthography": "syllabic_cv",
+    "word_dividers": false,
+    "coda": "echo",
+    "n_logograms": 226,
+    "p_logogram_use": 0.875
+   },
+   "iters": 150000
+  },
+  {
+   "id": "read-logosyllabic_large_short-t1000-1",
+   "stage": "read",
+   "family": "logosyllabic_large_short",
+   "tokens": 1000,
+   "seed": 909076,
+   "expect": "read",
+   "language": {
+    "n_consonants": 17,
+    "n_vowels": 4,
+    "syllable_shapes": {
+     "CV": 0.712,
+     "CVC": 0.315,
+     "V": 0.156
+    },
+    "stem_syllables": [
+     1,
+     2
+    ],
+    "n_stems": 843,
+    "n_suffixes": 7,
+    "rank_exponent": 1.193,
+    "words_per_text": [
+     1,
+     3
+    ]
+   },
+   "script": {
+    "orthography": "syllabic_cv",
+    "word_dividers": false,
+    "coda": "echo",
+    "n_logograms": 256,
+    "p_logogram_use": 0.815
+   },
+   "iters": 150000
+  },
+  {
+   "id": "read-logosyllabic_large_short-t1000-2",
+   "stage": "read",
+   "family": "logosyllabic_large_short",
+   "tokens": 1000,
+   "seed": 909077,
+   "expect": "read",
+   "language": {
+    "n_consonants": 18,
+    "n_vowels": 3,
+    "syllable_shapes": {
+     "CV": 0.72,
+     "CVC": 0.096,
+     "V": 0.121
+    },
+    "stem_syllables": [
+     1,
+     4
+    ],
+    "n_stems": 917,
+    "n_suffixes": 6,
+    "rank_exponent": 1.028,
+    "words_per_text": [
+     1,
+     3
+    ]
+   },
+   "script": {
+    "orthography": "syllabic_cv",
+    "word_dividers": false,
+    "coda": "drop",
+    "n_logograms": 229,
+    "p_logogram_use": 0.946
+   },
+   "iters": 150000
+  },
+  {
+   "id": "read-logosyllabic_large_short-t2000-0",
+   "stage": "read",
+   "family": "logosyllabic_large_short",
+   "tokens": 2000,
+   "seed": 909078,
+   "expect": "read",
+   "language": {
+    "n_consonants": 17,
+    "n_vowels": 3,
+    "syllable_shapes": {
+     "CV": 0.766,
+     "CVC": 0.217,
+     "V": 0.085
+    },
+    "stem_syllables": [
+     1,
+     4
+    ],
+    "n_stems": 875,
+    "n_suffixes": 6,
+    "rank_exponent": 0.918,
+    "words_per_text": [
+     1,
+     3
+    ]
+   },
+   "script": {
+    "orthography": "syllabic_cv",
+    "word_dividers": false,
+    "coda": "drop",
+    "n_logograms": 213,
+    "p_logogram_use": 0.862
+   },
+   "iters": 150000
+  },
+  {
+   "id": "read-logosyllabic_large_short-t2000-1",
+   "stage": "read",
+   "family": "logosyllabic_large_short",
+   "tokens": 2000,
+   "seed": 909079,
+   "expect": "read",
+   "language": {
+    "n_consonants": 10,
+    "n_vowels": 3,
+    "syllable_shapes": {
+     "CV": 0.53,
+     "CVC": 0.327,
+     "V": 0.074
+    },
+    "stem_syllables": [
+     1,
+     3
+    ],
+    "n_stems": 859,
+    "n_suffixes": 5,
+    "rank_exponent": 1.061,
+    "words_per_text": [
+     1,
+     3
+    ]
+   },
+   "script": {
+    "orthography": "syllabic_cv",
+    "word_dividers": false,
+    "coda": "drop",
+    "n_logograms": 216,
+    "p_logogram_use": 0.807
+   },
+   "iters": 150000
+  },
+  {
+   "id": "read-logosyllabic_large_short-t2000-2",
+   "stage": "read",
+   "family": "logosyllabic_large_short",
+   "tokens": 2000,
+   "seed": 909080,
+   "expect": "read",
+   "language": {
+    "n_consonants": 8,
+    "n_vowels": 4,
+    "syllable_shapes": {
+     "CV": 0.513,
+     "CVC": 0.217,
+     "V": 0.135
+    },
+    "stem_syllables": [
+     1,
+     4
+    ],
+    "n_stems": 937,
+    "n_suffixes": 3,
+    "rank_exponent": 1.015,
+    "words_per_text": [
+     1,
+     3
+    ]
+   },
+   "script": {
+    "orthography": "syllabic_cv",
+    "word_dividers": false,
+    "coda": "echo",
+    "n_logograms": 239,
+    "p_logogram_use": 0.882
+   },
+   "iters": 150000
+  },
+  {
+   "id": "read-logosyllabic_large_short-t4000-0",
+   "stage": "read",
+   "family": "logosyllabic_large_short",
+   "tokens": 4000,
+   "seed": 909081,
+   "expect": "read",
+   "language": {
+    "n_consonants": 14,
+    "n_vowels": 6,
+    "syllable_shapes": {
+     "CV": 0.73,
+     "CVC": 0.291,
+     "V": 0.167
+    },
+    "stem_syllables": [
+     1,
+     4
+    ],
+    "n_stems": 839,
+    "n_suffixes": 5,
+    "rank_exponent": 1.199,
+    "words_per_text": [
+     1,
+     3
+    ]
+   },
+   "script": {
+    "orthography": "syllabic_cv",
+    "word_dividers": false,
+    "coda": "echo",
+    "n_logograms": 289,
+    "p_logogram_use": 0.832
+   },
+   "iters": 150000
+  },
+  {
+   "id": "read-logosyllabic_large_short-t4000-1",
+   "stage": "read",
+   "family": "logosyllabic_large_short",
+   "tokens": 4000,
+   "seed": 909082,
+   "expect": "read",
+   "language": {
+    "n_consonants": 16,
+    "n_vowels": 4,
+    "syllable_shapes": {
+     "CV": 0.742,
+     "CVC": 0.332,
+     "V": 0.061
+    },
+    "stem_syllables": [
+     1,
+     2
+    ],
+    "n_stems": 723,
+    "n_suffixes": 7,
+    "rank_exponent": 1.05,
+    "words_per_text": [
+     1,
+     3
+    ]
+   },
+   "script": {
+    "orthography": "syllabic_cv",
+    "word_dividers": false,
+    "coda": "drop",
+    "n_logograms": 212,
+    "p_logogram_use": 0.874
+   },
+   "iters": 150000
+  },
+  {
+   "id": "read-logosyllabic_large_short-t4000-2",
+   "stage": "read",
+   "family": "logosyllabic_large_short",
+   "tokens": 4000,
+   "seed": 909083,
+   "expect": "read",
+   "language": {
+    "n_consonants": 9,
+    "n_vowels": 6,
+    "syllable_shapes": {
+     "CV": 0.568,
+     "CVC": 0.152,
+     "V": 0.116
+    },
+    "stem_syllables": [
+     1,
+     4
+    ],
+    "n_stems": 789,
+    "n_suffixes": 6,
+    "rank_exponent": 1.062,
+    "words_per_text": [
+     1,
+     3
+    ]
+   },
+   "script": {
+    "orthography": "syllabic_cv",
+    "word_dividers": false,
+    "coda": "echo",
+    "n_logograms": 271,
+    "p_logogram_use": 0.896
+   },
+   "iters": 150000
+  },
+  {
+   "id": "read-logosyllabic_large_short-t8000-0",
+   "stage": "read",
+   "family": "logosyllabic_large_short",
+   "tokens": 8000,
+   "seed": 909084,
+   "expect": "read",
+   "language": {
+    "n_consonants": 10,
+    "n_vowels": 3,
+    "syllable_shapes": {
+     "CV": 0.727,
+     "CVC": 0.009,
+     "V": 0.102
+    },
+    "stem_syllables": [
+     1,
+     3
+    ],
+    "n_stems": 884,
+    "n_suffixes": 8,
+    "rank_exponent": 0.966,
+    "words_per_text": [
+     1,
+     3
+    ]
+   },
+   "script": {
+    "orthography": "syllabic_cv",
+    "word_dividers": false,
+    "coda": "drop",
+    "n_logograms": 270,
+    "p_logogram_use": 0.825
+   },
+   "iters": 150000
+  },
+  {
+   "id": "read-logosyllabic_large_short-t8000-1",
+   "stage": "read",
+   "family": "logosyllabic_large_short",
+   "tokens": 8000,
+   "seed": 909085,
+   "expect": "read",
+   "language": {
+    "n_consonants": 16,
+    "n_vowels": 4,
+    "syllable_shapes": {
+     "CV": 0.575,
+     "CVC": 0.278,
+     "V": 0.083
+    },
+    "stem_syllables": [
+     1,
+     3
+    ],
+    "n_stems": 844,
+    "n_suffixes": 3,
+    "rank_exponent": 1.164,
+    "words_per_text": [
+     1,
+     3
+    ]
+   },
+   "script": {
+    "orthography": "syllabic_cv",
+    "word_dividers": false,
+    "coda": "drop",
+    "n_logograms": 298,
+    "p_logogram_use": 0.819
+   },
+   "iters": 150000
+  },
+  {
+   "id": "read-logosyllabic_large_short-t8000-2",
+   "stage": "read",
+   "family": "logosyllabic_large_short",
+   "tokens": 8000,
+   "seed": 909086,
+   "expect": "read",
+   "language": {
+    "n_consonants": 16,
+    "n_vowels": 4,
+    "syllable_shapes": {
+     "CV": 0.736,
+     "CVC": 0.237,
+     "V": 0.131
+    },
+    "stem_syllables": [
+     1,
+     4
+    ],
+    "n_stems": 789,
+    "n_suffixes": 8,
+    "rank_exponent": 1.106,
+    "words_per_text": [
+     1,
+     3
+    ]
+   },
+   "script": {
+    "orthography": "syllabic_cv",
+    "word_dividers": false,
+    "coda": "echo",
+    "n_logograms": 207,
+    "p_logogram_use": 0.921
+   },
+   "iters": 150000
+  },
+  {
+   "id": "read-logosyllabic_large_short-t16000-0",
+   "stage": "read",
+   "family": "logosyllabic_large_short",
+   "tokens": 16000,
+   "seed": 909087,
+   "expect": "read",
+   "language": {
+    "n_consonants": 8,
+    "n_vowels": 6,
+    "syllable_shapes": {
+     "CV": 0.404,
+     "CVC": 0.36,
+     "V": 0.162
+    },
+    "stem_syllables": [
+     1,
+     3
+    ],
+    "n_stems": 739,
+    "n_suffixes": 4,
+    "rank_exponent": 1.163,
+    "words_per_text": [
+     1,
+     3
+    ]
+   },
+   "script": {
+    "orthography": "syllabic_cv",
+    "word_dividers": false,
+    "coda": "drop",
+    "n_logograms": 267,
+    "p_logogram_use": 0.943
+   },
+   "iters": 150000
+  },
+  {
+   "id": "read-logosyllabic_large_short-t16000-1",
+   "stage": "read",
+   "family": "logosyllabic_large_short",
+   "tokens": 16000,
+   "seed": 909088,
+   "expect": "read",
+   "language": {
+    "n_consonants": 15,
+    "n_vowels": 5,
+    "syllable_shapes": {
+     "CV": 0.672,
+     "CVC": 0.205,
+     "V": 0.091
+    },
+    "stem_syllables": [
+     1,
+     3
+    ],
+    "n_stems": 980,
+    "n_suffixes": 3,
+    "rank_exponent": 1.153,
+    "words_per_text": [
+     1,
+     3
+    ]
+   },
+   "script": {
+    "orthography": "syllabic_cv",
+    "word_dividers": false,
+    "coda": "drop",
+    "n_logograms": 274,
+    "p_logogram_use": 0.815
+   },
+   "iters": 150000
+  },
+  {
+   "id": "read-logosyllabic_large_short-t16000-2",
+   "stage": "read",
+   "family": "logosyllabic_large_short",
+   "tokens": 16000,
+   "seed": 909089,
+   "expect": "read",
+   "language": {
+    "n_consonants": 10,
+    "n_vowels": 4,
+    "syllable_shapes": {
+     "CV": 0.413,
+     "CVC": 0.14,
+     "V": 0.125
+    },
+    "stem_syllables": [
+     1,
+     4
+    ],
+    "n_stems": 842,
+    "n_suffixes": 6,
+    "rank_exponent": 1.172,
+    "words_per_text": [
+     1,
+     3
+    ]
+   },
+   "script": {
+    "orthography": "syllabic_cv",
+    "word_dividers": false,
+    "coda": "echo",
+    "n_logograms": 274,
+    "p_logogram_use": 0.864
+   },
+   "iters": 150000
+  },
+  {
+   "id": "controls-iid_powerlaw-t2000",
+   "stage": "controls",
+   "family": "control_iid_powerlaw",
+   "tokens": 2000,
+   "seed": 909090,
+   "expect": "no_claims",
+   "control": "iid_powerlaw",
+   "language": {
+    "n_consonants": 12,
+    "n_vowels": 6,
+    "syllable_shapes": {
+     "CV": 0.433,
+     "CVC": 0.269,
+     "V": 0.187
+    },
+    "stem_syllables": [
+     1,
+     3
+    ],
+    "n_stems": 927,
+    "n_suffixes": 8,
+    "rank_exponent": 1.132,
+    "words_per_text": [
+     1,
+     3
+    ]
+   },
+   "script": {
+    "orthography": "syllabic_cv",
+    "word_dividers": false,
+    "coda": "drop",
+    "n_logograms": 263,
+    "p_logogram_use": 0.859
+   },
+   "iters": 150000
+  },
+  {
+   "id": "controls-chain_random-t2000",
+   "stage": "controls",
+   "family": "control_chain_random",
+   "tokens": 2000,
+   "seed": 909091,
+   "expect": "no_claims",
+   "control": "chain_random",
+   "language": {
+    "n_consonants": 16,
+    "n_vowels": 6,
+    "syllable_shapes": {
+     "CV": 0.535,
+     "CVC": 0.326,
+     "V": 0.076
+    },
+    "stem_syllables": [
+     1,
+     2
+    ],
+    "n_stems": 891,
+    "n_suffixes": 3,
+    "rank_exponent": 1.112,
+    "words_per_text": [
+     1,
+     3
+    ]
+   },
+   "script": {
+    "orthography": "syllabic_cv",
+    "word_dividers": false,
+    "coda": "drop",
+    "n_logograms": 289,
+    "p_logogram_use": 0.835
+   },
+   "iters": 150000
+  },
+  {
+   "id": "controls-slots-t2000",
+   "stage": "controls",
+   "family": "control_slots",
+   "tokens": 2000,
+   "seed": 909092,
+   "expect": "no_claims",
+   "control": "slots",
+   "language": {
+    "n_consonants": 11,
+    "n_vowels": 3,
+    "syllable_shapes": {
+     "CV": 0.709,
+     "CVC": 0.024,
+     "V": 0.194
+    },
+    "stem_syllables": [
+     1,
+     2
+    ],
+    "n_stems": 747,
+    "n_suffixes": 2,
+    "rank_exponent": 1.009,
+    "words_per_text": [
+     1,
+     3
+    ]
+   },
+   "script": {
+    "orthography": "syllabic_cv",
+    "word_dividers": false,
+    "coda": "drop",
+    "n_logograms": 236,
+    "p_logogram_use": 0.942
+   },
+   "iters": 150000
+  },
+  {
+   "id": "controls-unrelated-t2000",
+   "stage": "controls",
+   "family": "wrong_language",
+   "tokens": 2000,
+   "seed": 909093,
+   "expect": "no_claims",
+   "reference": {
+    "unrelated": true
+   },
+   "language": {
+    "n_consonants": 8,
+    "n_vowels": 4,
+    "syllable_shapes": {
+     "CV": 0.644,
+     "CVC": 0.275,
+     "V": 0.074
+    },
+    "stem_syllables": [
+     1,
+     4
+    ],
+    "n_stems": 740,
+    "n_suffixes": 6,
+    "rank_exponent": 1.064,
+    "words_per_text": [
+     1,
+     3
+    ]
+   },
+   "script": {
+    "orthography": "syllabic_cv",
+    "word_dividers": false,
+    "coda": "drop",
+    "n_logograms": 254,
+    "p_logogram_use": 0.814
+   },
+   "iters": 150000
+  },
+  {
+   "id": "controls-iid_powerlaw-t8000",
+   "stage": "controls",
+   "family": "control_iid_powerlaw",
+   "tokens": 8000,
+   "seed": 909094,
+   "expect": "no_claims",
+   "control": "iid_powerlaw",
+   "language": {
+    "n_consonants": 10,
+    "n_vowels": 4,
+    "syllable_shapes": {
+     "CV": 0.573,
+     "CVC": 0.166,
+     "V": 0.063
+    },
+    "stem_syllables": [
+     1,
+     3
+    ],
+    "n_stems": 919,
+    "n_suffixes": 3,
+    "rank_exponent": 0.985,
+    "words_per_text": [
+     1,
+     3
+    ]
+   },
+   "script": {
+    "orthography": "syllabic_cv",
+    "word_dividers": false,
+    "coda": "echo",
+    "n_logograms": 279,
+    "p_logogram_use": 0.832
+   },
+   "iters": 150000
+  },
+  {
+   "id": "controls-chain_random-t8000",
+   "stage": "controls",
+   "family": "control_chain_random",
+   "tokens": 8000,
+   "seed": 909095,
+   "expect": "no_claims",
+   "control": "chain_random",
+   "language": {
+    "n_consonants": 8,
+    "n_vowels": 3,
+    "syllable_shapes": {
+     "CV": 0.507,
+     "CVC": 0.001,
+     "V": 0.053
+    },
+    "stem_syllables": [
+     1,
+     4
+    ],
+    "n_stems": 804,
+    "n_suffixes": 4,
+    "rank_exponent": 1.135,
+    "words_per_text": [
+     1,
+     3
+    ]
+   },
+   "script": {
+    "orthography": "syllabic_cv",
+    "word_dividers": false,
+    "coda": "drop",
+    "n_logograms": 266,
+    "p_logogram_use": 0.929
+   },
+   "iters": 150000
+  },
+  {
+   "id": "controls-slots-t8000",
+   "stage": "controls",
+   "family": "control_slots",
+   "tokens": 8000,
+   "seed": 909096,
+   "expect": "no_claims",
+   "control": "slots",
+   "language": {
+    "n_consonants": 13,
+    "n_vowels": 4,
+    "syllable_shapes": {
+     "CV": 0.5,
+     "CVC": 0.175,
+     "V": 0.147
+    },
+    "stem_syllables": [
+     1,
+     4
+    ],
+    "n_stems": 839,
+    "n_suffixes": 3,
+    "rank_exponent": 1.052,
+    "words_per_text": [
+     1,
+     3
+    ]
+   },
+   "script": {
+    "orthography": "syllabic_cv",
+    "word_dividers": false,
+    "coda": "echo",
+    "n_logograms": 288,
+    "p_logogram_use": 0.917
+   },
+   "iters": 150000
+  },
+  {
+   "id": "controls-unrelated-t8000",
+   "stage": "controls",
+   "family": "wrong_language",
+   "tokens": 8000,
+   "seed": 909097,
+   "expect": "no_claims",
+   "reference": {
+    "unrelated": true
+   },
+   "language": {
+    "n_consonants": 16,
+    "n_vowels": 5,
+    "syllable_shapes": {
+     "CV": 0.601,
+     "CVC": 0.009,
+     "V": 0.128
+    },
+    "stem_syllables": [
+     1,
+     4
+    ],
+    "n_stems": 717,
+    "n_suffixes": 5,
+    "rank_exponent": 1.059,
+    "words_per_text": [
+     1,
+     3
+    ]
+   },
+   "script": {
+    "orthography": "syllabic_cv",
+    "word_dividers": false,
+    "coda": "echo",
+    "n_logograms": 280,
+    "p_logogram_use": 0.847
+   },
+   "iters": 150000
+  }
+ ]
+}

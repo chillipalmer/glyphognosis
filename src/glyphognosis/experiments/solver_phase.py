@@ -175,14 +175,23 @@ def decoy_test(dev: CipherText, val: CipherText, ref: list[list[list[str]]], lm:
 def null_test(dev: CipherText, val: CipherText, lm: NgramLM, unit_freq: dict[str, int], params: dict, seed: int,
               observed: float, early_stop: bool = False) -> dict[str, Any]:
     """Fit the same pipeline to surrogates of the cipher (see run()); early stopping as in decoy_test."""
-    null_kind = params.get("null_kind", "chain1_edges")
+    null_kind = params.get("null_kind", "pairs_exact")
     n = params["null_runs"]
     alpha = params.get("alpha", 0.05)
     vals: list[float] = []
     k = 0
     for j in range(n):
         rng = random.Random(f"{seed}-null-{j}")
-        if params.get("null_pooled", True):
+        if null_kind == "pairs_exact":
+            # Since 0.12: each half is shuffled on its own, keeping its sign pairs exactly. The
+            # held-out surrogate then has exactly the pairs of the real held-out text, so it is
+            # as new to a key fitted on dev as the real text is. Chain samples (pooled or not)
+            # make sparse text more repetitive than it is: on short texts with many rare signs,
+            # 14% of held-out sign pairs were unseen in dev against 36% in the real text, and
+            # even the true reading scored below every surrogate.
+            sd = CipherText(units=surrogate(dev.units, null_kind, rng))
+            sv = CipherText(units=surrogate(val.units, null_kind, rng))
+        elif params.get("null_pooled", True):
             # Since 0.11: one surrogate of the whole cipher, cut back into dev and val, so the
             # two halves share one distribution as the real dev and val do. Fitted on each half
             # separately (before 0.11), the val surrogate followed its own, sparser chain, which
@@ -480,7 +489,7 @@ def run(solver_dir: Path, out_dir: Path) -> dict[str, Any]:
     # The default null keeps first-order (bigram) structure of the cipher, so a
     # positive verdict needs more than sequential regularity: non-linguistic
     # systems with strong local structure must not pass.
-    null_kind = params.get("null_kind", "chain1_edges")
+    null_kind = params.get("null_kind", "pairs_exact")
     obs = main["scores"]["val_ll_per_event"]
     if screened is not None and screened.get("null") is not None:
         null_vals = screened["null"]["values"]

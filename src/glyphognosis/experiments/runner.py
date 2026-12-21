@@ -55,8 +55,8 @@ class ExperimentConfig:
     language_test: str = "decoys"  # "decoys" | "unknown_model" | "none"
     reading_test: str = "adds_information"  # "adds_information" | "head_to_head" (0.4-0.7) | "none"
     max_restarts: int | None = None  # adaptive search budget; default 3 x restarts
-    null_kind: str = "chain1_edges"  # surrogate used for the null; see stats.baselines
-    null_pooled: bool = True  # since 0.11: one surrogate of dev+val, cut back into both; False = before 0.11
+    null_kind: str = "pairs_exact"  # surrogate used for the null; see stats.baselines ("chain1_edges" before 0.12)
+    null_pooled: bool = True  # chain nulls only. Since 0.11: one surrogate of dev+val, cut back into both
     stability_threshold: float = 0.8
     equivalence_tolerance: float = 0.01
     split: tuple[float, float, float] = (0.6, 0.2, 0.2)

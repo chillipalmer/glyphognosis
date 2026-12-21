@@ -72,6 +72,15 @@ logo-syllabic scripts with word dividers are read and claimed from about 2,000
 tokens (two of three seeds above that); claimed sound signs 98.6% right; all
 controls claim nothing. Very short texts without dividers are still not read.
 
+Status (0.12.0, frozen set `short-undivided-v1`): texts of one to three words
+without dividers. The null now keeps every sign pair exactly (it was out of
+reach for even the true reading on such text) and the search assigns frequent
+signs first. Scripts with 50 to 100 word-signs pass 15 of 18 runs (0.11: 10),
+every seed from 8,000 tokens; with 200 to 300 word-signs 11 of 18 (0.11: 5).
+Controls claim nothing. Open: the choice between a syllabary and its
+consonant-only reading (one run read a syllabary as consonants only and
+claimed consonants).
+
 ## M5. Unknown script type and spelling (blind levels 2 and 3)
 
 - Cipher-side likelihood that is comparable across script types and spelling conventions.
