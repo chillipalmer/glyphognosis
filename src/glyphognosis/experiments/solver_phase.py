@@ -17,6 +17,7 @@ import numpy as np
 from ..corpus.io import load_corpus
 from ..decipher.lm import NgramLM
 from ..decipher.substitution import CipherText, SubstitutionSolver, converged, sign_margins, stability, to_hypothesis
+from ..decipher.related import ReferenceWords, read_through_relative
 from ..decipher.word_model import WordModel, read_rare_signs
 from ..decipher.spelling_search import refine_spelling
 from ..spelling import Spelling, spell_texts
@@ -636,24 +637,41 @@ def run(solver_dir: Path, out_dir: Path) -> dict[str, Any]:
     # Since 0.15 the verdict above still rests on the key the search fitted on dev, tested on val.
     # Once it stands, every sign is read again from all the text the solver has (dev and val),
     # with whole words of the reference and averaged over keys (decipher.word_model).
-    rare, probability = None, {}
+    rare, relative, probability = None, None, {}
     search_key = solver.key_dict(main["best_key"])
     if params.get("rare_signs", False) and not (ortho_inference or {}).get("none_of_these"):
         tol_nats = max(tol_conv * main["events"], params.get("convergence_nats", 0.0))
         starts_from = [k for k, sc in main["results"] if main["results"][0][1] - sc <= tol_nats]
         rare = read_rare_signs(solver, starts_from, dev.units + val.units,
                                WordModel(ref, lm.units, dividers, order=params["lm_order"]), seed=seed)
-        final = solver.key_dict(rare.key)
-        probability = {s: float(rare.probability[i]) for i, s in enumerate(solver.signs)}
+        reader = rare
+        # Since 0.16: many words that the reference lacks mean that it is a relative of the cipher's
+        # language, not the language itself. Then the signs are read by a model of such pairs.
+        if rare.new_word_rate > params.get("relative_new_words", float("inf")):
+            ph_file = solver_dir / "reference_phonemes.json"
+            ph = json.loads(ph_file.read_text()) if ph_file.exists() else None
+            vowels = frozenset(ph["vowels"]) if ph else frozenset()
+            words = None
+            if ph and params.get("sound_changes", False):
+                words = ReferenceWords(Counter(tuple(w) for t in ph["texts"] for w in t if w),
+                                       lambda w: spelling.spell(w, vowels.__contains__), vowels)
+            relative = reader = read_through_relative(solver, main["best_key"], dev.units + val.units, ref, params,
+                                                      seed=seed, reference=words, vowels=vowels)
+        final = solver.key_dict(reader.key)
+        probability = {s: float(reader.probability[i]) for i, s in enumerate(solver.signs)}
         hyps[0].sign_values = {s: [u] for s, u in final.items()}
         if verdict == "consistent":
             # A margin on val says nothing about a sign that val does not contain, so a value may
             # also be claimed on its probability. A claim by margin must survive the new reading.
             # The probability takes the reference's words for the cipher's own. When most of the
             # cipher's words look new (a relative of the language), only the margin supports claims.
-            trusted = rare.new_word_rate <= params.get("claim_max_new_words", 0.5)
+            # The model of related languages (0.16) allows for such words, and its probability is
+            # the only support there: the margin counts every occurrence of a replaced word.
+            # It has its own limit: a reference that knows next to none of the words supports nothing.
+            trusted = (relative.new_word_rate <= params.get("relative_max_new_words", 0.8) if relative is not None
+                       else rare.new_word_rate <= params.get("claim_max_new_words", 0.5))
             p_claim = params.get("claim_probability", 0.99) if trusted else float("inf")
-            by_margin = set(final) - set(under)
+            by_margin = set(final) - set(under) if relative is None else set()
             under = sorted(s for s in final if probability[s] < p_claim and not (
                 s in by_margin and final[s] == search_key[s] and probability[s] >= 0.9))
     hyps[0].open_questions = [f"sign {s} is underdetermined: {margin_split} margin {margins[s]['margin']:.2f} nats, "
@@ -661,7 +679,11 @@ def run(solver_dir: Path, out_dir: Path) -> dict[str, Any]:
                               for s in under]
     if verdict != "inconclusive" and under:
         why = f"{margin_split} margin < {mthr} nats, or equally good restarts disagree"
-        if rare is not None and verdict == "consistent":
+        if relative is not None and verdict == "consistent":
+            why = (f"probability under the model of related languages < {params.get('claim_probability', 0.99)}, or "
+                   "the value rests on word endings or beginnings alone" if trusted else
+                   "nearly all of the cipher's words are new to the reference, which supports no claims")
+        elif rare is not None and verdict == "consistent":
             why += (f"; and probability under the word model < {params.get('claim_probability', 0.99)}" if trusted else
                     "; the word model supports no claims, since most of the cipher's words are new to the reference")
         reason += f"; {len(under)} of {len(margins)} signs remain underdetermined ({why})"
@@ -699,6 +721,11 @@ def run(solver_dir: Path, out_dir: Path) -> dict[str, Any]:
             "signs_changed": sum(hyps[0].sign_values[s] != [u] for s, u in search_key.items()),
             "definition": "sign values are the most frequent ones over sampled keys given dev and val, with the "
                           "reference's words; scores, margins and the verdict belong to search_key, fitted on dev"},
+        "related_language": None if relative is None else {
+            "new_word_rate": relative.new_word_rate, "chain_scores": relative.chain_scores,
+            "sound_changes": [dict(c.to_dict(), gain_nats=g) for c, g in relative.sound_changes],
+            "definition": "the reference lacks many of the cipher's words, so the final sign values come from "
+                          "decipher.related, which takes it for a relative of the cipher's language"},
         "underdetermined_signs": under,
         "margin_threshold": mthr,
         "verdict": verdict,

@@ -9,7 +9,7 @@ held-out evidence, and say plainly when the evidence is not enough.
 
 ## Status
 
-Version 0.15. What works today:
+Version 0.16. What works today:
 
 - **Corpus layer**: a universal inscription schema (nested segments, explicit
   reading orders, damaged/missing/uncertain signs, alternatives, spatial boxes,
@@ -63,7 +63,9 @@ such large syllabaries got a complete reading in every case run from 2,000
 tokens, and in 11 of 16 at 500 and 1,000. Since 0.15 signs seen only once or
 twice are read with whole words of the reference: 82% right on a new held-out
 set of 500 to 2,000 tokens (0.14: 66%), and half of them can be claimed (438
-claims, all right).
+claims, all right). When only a relative of the language is known, about half
+of the cases are read (29 of 60 held-out cases at 1,000 and 2,000 tokens).
+Since 0.16 fewer claims made that way are wrong, but still 8% (0.15: 11%).
 
 Historical corpora are not included. See [docs/ROADMAP.md](docs/ROADMAP.md).
 Results count only on held-out cases, frozen before the change they judge:

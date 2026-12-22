@@ -86,10 +86,12 @@ def true_spelling(scfg: "ScriptConfig") -> Spelling | None:
     return Spelling.preset(f"{scfg.orthography}/{scfg.coda}" if scfg.orthography == "syllabic_cv" else scfg.orthography)
 
 
-def generate(lcfg: LanguageConfig, scfg: ScriptConfig, n_inscriptions: int, stream: str = "corpus") -> SyntheticBundle:
+def generate(lcfg: LanguageConfig, scfg: ScriptConfig, n_inscriptions: int, stream: str = "corpus",
+             lang: SyntheticLanguage | None = None) -> SyntheticBundle:
+    """Write texts of a language in a script. ``lang`` replaces the language that ``lcfg`` would give."""
     if scfg.spelling is not None:
         scfg.orthography = scfg.spelling["kind"]
-    lang = SyntheticLanguage(lcfg)
+    lang = lang or SyntheticLanguage(lcfg)
     rng = random.Random(f"script-{scfg.seed}-{lcfg.seed}")
     texts = lang.sample_corpus(n_inscriptions, stream)
 
