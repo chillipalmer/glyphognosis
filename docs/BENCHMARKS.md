@@ -34,7 +34,189 @@ language and the right script type.
 4. **Search and margins:** at least two restarts must agree on the best
    reading (since 0.8.0, up to three times the restarts are run before giving
    up); each sign is claimed only if its value beats every alternative by
-   3 nats on held-out text.
+   3 nats on held-out text. Since 0.15, once all tests have passed, a value may
+   also be claimed on its probability under the word model (at least 99%; see
+   "Signs seen once or twice").
+
+## Signs seen once or twice (rare-signs-v1): 0.14 and 0.15
+
+```bash
+python benchmarks/requirements.py run rare-signs-v1 out/rare --stages read related controls   # about 2 hours on 4 cores
+```
+
+The question: from 500 to 2,000 sign tokens, with the spelling withheld, how
+many of the signs seen only once or twice are read right, and are the claims
+made for them right? The set (`benchmarks/frozen/rare-signs-v1.json`, commit
+e7bab7d) was drawn and registered before the decoder was changed, and run once
+before and once after (commit 7d65668). Its main measure is the share of sound
+signs with one or two tokens in the text the solver reads (dev and val) that
+are read right, over all 61 cases with the right language. The pass rule
+*complete* is that of small-corpora-v1. There is no stopping rule, so both runs
+cover the same signs. Two groups test assumptions that would suit only the
+generator: syllabaries in which 30% of the syllables have two or three
+interchangeable signs, and a close relative as reference. Seeds are held out
+(912000 and up).
+
+### Sound signs by how often they are seen
+
+Signs read right / signs; in brackets, claimed signs that are right / claimed
+signs. *related*: the reference is a close relative (divergence 0.3).
+
+Before (0.14):
+
+| stage | family | 1-2 tokens | 3-5 tokens | 6+ tokens |
+|---|---|---|---|---|
+| read | syllabic | 69/110 = 63% (3/3) | 89/95 = 94% (35/35) | 199/204 = 98% (174/174) |
+| read | syllabic_short | 83/113 = 73% (7/8) | 77/85 = 91% (32/32) | 220/223 = 99% (186/186) |
+| read | syllabic_rich | 184/240 = 77% (22/22) | 189/194 = 97% (86/87) | 305/307 = 99% (229/229) |
+| read | syllabic_rich_short | 116/194 = 60% (12/12) | 123/155 = 79% (45/45) | 319/326 = 98% (242/242) |
+| read | syllabic_homophones | 93/158 = 59% (4/4) | 110/126 = 87% (40/40) | 224/233 = 96% (168/168) |
+| read | consonantal_rich_short | 1/4 = 25% (1/1) | 8/8 = 100% (4/4) | 96/98 = 98% (82/82) |
+| read | logosyllabic_short | 29/51 = 57% (3/3) | 77/84 = 92% (24/24) | 161/164 = 98% (118/118) |
+| read | alphabetic_short | 4/5 = 80% (0/0) | 5/5 = 100% (0/0) | 80/80 = 100% (76/76) |
+| read | **all** | 579/875 = 66% (52/53) | 678/752 = 90% (266/267) | 1604/1635 = 98% (1275/1275) |
+| related | syllabic | 8/33 = 24% (0/0) | 29/41 = 71% (7/7) | 127/141 = 90% (89/92) |
+| related | syllabic_rich_short | 47/67 = 70% (4/4) | 57/71 = 80% (16/17) | 139/156 = 89% (118/123) |
+| related | **all** | 55/100 = 55% (4/4) | 86/112 = 77% (23/24) | 266/297 = 90% (207/215) |
+
+After (0.15):
+
+| stage | family | 1-2 tokens | 3-5 tokens | 6+ tokens |
+|---|---|---|---|---|
+| read | syllabic | 83/110 = 75% (54/54) | 94/95 = 99% (88/88) | 204/204 = 100% (198/198) |
+| read | syllabic_short | 100/113 = 88% (84/84) | 85/85 = 100% (80/80) | 221/223 = 99% (216/216) |
+| read | syllabic_rich | 205/240 = 85% (120/120) | 191/194 = 98% (144/145) | 307/307 = 100% (256/256) |
+| read | syllabic_rich_short | 158/194 = 81% (88/88) | 149/155 = 96% (116/116) | 326/326 = 100% (296/296) |
+| read | syllabic_homophones | 114/158 = 72% (51/51) | 117/126 = 93% (84/84) | 228/233 = 98% (212/212) |
+| read | logosyllabic_short | 45/51 = 88% (33/33) | 84/84 = 100% (80/80) | 164/164 = 100% (164/164) |
+| read | consonantal_rich_short | 4/4 = 100% (3/3) | 8/8 = 100% (8/8) | 98/98 = 100% (98/98) |
+| read | alphabetic_short | 5/5 = 100% (5/5) | 5/5 = 100% (5/5) | 80/80 = 100% (80/80) |
+| read | **all** | 714/875 = 82% (438/438) | 733/752 = 97% (605/606) | 1628/1635 = 100% (1520/1520) |
+| related | syllabic | 10/33 = 30% (0/0) | 31/41 = 76% (9/10) | 128/141 = 91% (94/98) |
+| related | syllabic_rich_short | 55/67 = 82% (31/31) | 65/71 = 92% (35/36) | 143/156 = 92% (125/130) |
+| related | **all** | 65/100 = 65% (31/31) | 96/112 = 86% (44/46) | 271/297 = 91% (219/228) |
+
+### Cases passing the *complete* rule
+
+*Cell*: seeds passing; median share of sound signs read right; claimed signs,
+word-signs included (share right, sound signs only).
+
+Before (0.14):
+
+| family | 500 | 1,000 | 2,000 | needs |
+|---|---|---|---|---|
+| syllabic | 1/3; 0.79; 56 (1.00) | 2/3; 0.98; 95 (1.00) | 2/2; 0.98; 61 (1.00) | 2,000 |
+| syllabic_short | 2/3; 0.89; 66 (0.98) | 2/3; 0.87; 67 (1.00) | 2/2; 0.96; 93 (1.00) | 2,000 |
+| syllabic_rich | 2/4; 0.83; 95 (0.99) | 3/4; 0.96; 133 (1.00) | 2/2; 0.96; 110 (1.00) | 2,000 |
+| syllabic_rich_short | 2/4; 0.72; 52 (1.00) | 2/4; 0.81; 115 (1.00) | 2/2; 0.98; 132 (1.00) | 2,000 |
+| syllabic_homophones | 1/3; 0.70; 43 (1.00) | 3/3; 0.90; 109 (1.00) | 2/2; 0.97; 60 (1.00) | 1,000 |
+| consonantal_rich_short | 3/3; 1.00; 45 (1.00) | 2/2; 0.91; 22 (1.00) | 1/1; 0.95; 20 (1.00) | 500 |
+| logosyllabic_short | 1/2; 0.87; 25 (1.00) | 2/2; 0.93; 37 (1.00) | 2/2; 0.91; 89 (1.00) | 1,000 |
+| alphabetic_short | 2/2; 0.97; 24 (1.00) | 2/2; 1.00; 34 (1.00) | 1/1; 1.00; 18 (1.00) | 500 |
+
+After (0.15):
+
+| family | 500 | 1,000 | 2,000 | needs |
+|---|---|---|---|---|
+| syllabic | 3/3; 0.83; 109 (1.00) | 3/3; 1.00; 151 (1.00) | 2/2; 1.00; 80 (1.00) | 500 |
+| syllabic_short | 3/3; 0.98; 130 (1.00) | 3/3; 0.94; 137 (1.00) | 2/2; 1.00; 113 (1.00) | 500 |
+| syllabic_rich | 4/4; 0.88; 146 (0.99) | 3/4; 0.98; 216 (1.00) | 2/2; 0.97; 159 (1.00) | 2,000 |
+| syllabic_rich_short | 2/4; 0.90; 94 (1.00) | 4/4; 0.94; 226 (1.00) | 2/2; 1.00; 180 (1.00) | 1,000 |
+| syllabic_homophones | 1/3; 0.75; 64 (1.00) | 3/3; 0.98; 196 (1.00) | 2/2; 0.99; 87 (1.00) | 1,000 |
+| logosyllabic_short | 2/2; 0.97; 80 (1.00) | 2/2; 0.98; 106 (1.00) | 2/2; 0.99; 144 (1.00) | 500 |
+| consonantal_rich_short | 3/3; 1.00; 52 (1.00) | 2/2; 1.00; 37 (1.00) | 1/1; 1.00; 20 (1.00) | 500 |
+| alphabetic_short | 2/2; 1.00; 35 (1.00) | 2/2; 1.00; 35 (1.00) | 1/1; 1.00; 20 (1.00) | 500 |
+
+With a close relative, before (0.14):
+
+| family | 1,000 | 2,000 | needs |
+|---|---|---|---|
+| syllabic | 1/2; 0.89; 53 (0.96) | 0/2; 0.65; 46 (0.98) | not reached |
+| syllabic_rich_short | 1/2; 0.78; 59 (1.00) | 0/2; 0.86; 85 (0.93) | not reached |
+
+With a close relative, after (0.15):
+
+| family | 1,000 | 2,000 | needs |
+|---|---|---|---|
+| syllabic | 0/2; 0.88; 62 (0.94) | 0/2; 0.71; 46 (0.98) | not reached |
+| syllabic_rich_short | 2/2; 0.91; 114 (0.98) | 2/2; 0.88; 83 (0.95) | 1,000 |
+
+### Controls (must claim nothing)
+
+Before (0.14):
+
+| case | tokens | signs | verdict | signs claimed | passed |
+|---|---|---|---|---|---|
+| control_chain_random | 500 | 73 | inconclusive | 0 | yes |
+| control_chain_random | 1,000 | 97 | partial | 0 | yes |
+| control_chain_random | 2,000 | 139 | inconclusive | 0 | yes |
+| control_iid_powerlaw | 500 | 56 | partial | 0 | yes |
+| control_iid_powerlaw | 1,000 | 94 | inconclusive | 0 | yes |
+| control_iid_powerlaw | 2,000 | 101 | inconclusive | 0 | yes |
+| control_slots | 500 | 70 | inconclusive | 0 | yes |
+| control_slots | 1,000 | 80 | inconclusive | 0 | yes |
+| control_slots | 2,000 | 75 | inconclusive | 0 | yes |
+| wrong_language | 500 | 72 | inconclusive | 0 | yes |
+| wrong_language | 1,000 | 94 | partial | 0 | yes |
+| wrong_language | 2,000 | 80 | inconclusive | 0 | yes |
+
+After (0.15):
+
+| case | tokens | signs | verdict | signs claimed | passed |
+|---|---|---|---|---|---|
+| control_chain_random | 500 | 73 | inconclusive | 0 | yes |
+| control_chain_random | 1,000 | 97 | partial | 0 | yes |
+| control_chain_random | 2,000 | 139 | inconclusive | 0 | yes |
+| control_iid_powerlaw | 500 | 56 | partial | 0 | yes |
+| control_iid_powerlaw | 1,000 | 94 | inconclusive | 0 | yes |
+| control_iid_powerlaw | 2,000 | 101 | inconclusive | 0 | yes |
+| control_slots | 500 | 70 | inconclusive | 0 | yes |
+| control_slots | 1,000 | 80 | inconclusive | 0 | yes |
+| control_slots | 2,000 | 75 | inconclusive | 0 | yes |
+| wrong_language | 500 | 72 | inconclusive | 0 | yes |
+| wrong_language | 1,000 | 94 | partial | 0 | yes |
+| wrong_language | 2,000 | 80 | inconclusive | 0 | yes |
+
+### What the numbers say
+
+- **Rare signs.** Read right: 579 of 875 (66%) before, 714 (82%) after. By
+  size: 56% to 73% at 500 tokens, 74% to 89% at 1,000, 79% to 93% at 2,000.
+  Every family gains, also the one with interchangeable signs (59% to 72%).
+- **Claims for rare signs.** Before, 53 were claimed (52 right); after, 438,
+  all right. A rare sign is mostly absent from the held-out text, and without a
+  held-out margin it could not be claimed before.
+- **All claims with the right language.** 2,563 of 2,564 sound signs right
+  (before: 1,593 of 1,595), and 53 word-signs, all right (before: 6).
+- **Complete readings.** 56 of 61 cases (before: 46); none that passed before
+  fails. Three of the five failures are syllabaries of 500 tokens read 64% to
+  77% right; the other two are read 89% and 98% right but stay *partial*,
+  because fewer than two restarts of the search, which did not change, reached
+  the best score.
+- **Word-signs.** In the six cases with word-signs 308 of 315 are recognised as
+  such (before: 143). This was not the aim: a word-sign forced onto a sound
+  makes words that the reference does not have.
+- **Close relative as reference.** Rare signs 55% to 65% right, and 4 of 8
+  cases pass (before: 2), but one case that passed now fails: 29 signs are
+  claimed instead of 20, and two of them are wrong. Over the eight cases 96% of
+  the claims are right, as before (294 of 305; before: 234 of 243). Claims made
+  through a relative remain the least reliable ones. By the criterion fixed
+  with the set ("no family passes fewer cases") this is a loss in one group:
+  plain syllabaries with a relative pass 0 of 4 (before: 1 of 4).
+- **Controls.** All 12 claim nothing, before and after. The verdict rests on the
+  same tests of the same key as before, so 0.15 cannot accept more of them.
+- **Cost.** The new reading adds up to about a minute to a case (development cases).
+
+### How the change was found
+
+On development cases (seeds below 900000) the key found scored as well as the
+true key or better, so the score, not the search, was at fault. Adding whole
+words, integrating over how signs share values, using dev and val together
+once the verdict stands, and averaging over sampled keys raised rare signs
+from 68% to 84% right there. Two rules for claims also come from development
+cases: all chains must agree (some claims failed when only the best chains
+were asked), and a reference to which most of the cipher's words are new
+supports no claims beyond the margins. See "Reading rare signs with whole
+words (0.15)" in ARCHITECTURE.md.
 
 ## Complete readings from small corpora (small-corpora-v1): 0.13 and 0.14
 
@@ -1456,6 +1638,10 @@ right), not the convention choice.
 
 ## Changes and why
 
+- **0.15.0: rare signs read with whole words.** The trigram score could not
+  tell the values of a sign seen once or twice apart. After the verdict, all
+  signs are read again with the reference's words, averaged over keys; signs
+  absent from the held-out text can be claimed on their probability.
 - **0.8.0: reading test asks whether the reading adds information.** The
   head-to-head test withheld a 99.8%-correct reading on a large real corpus.
   More restarts are run when fewer than two agree.
@@ -1495,10 +1681,11 @@ right), not the convention choice.
    strict; readings that are 76% to 88% right are withheld at d 0.5 to 0.75. A
    model of regular sound correspondences (letting the key absorb systematic
    shifts) is the natural next step.
-2. **Rare signs in small corpora.** Since 0.14 restarts agree and the search
-   reaches keys that score as well as the true one, but signs seen once or
-   twice are read right only about three times in four (they are rarely
-   claimed). A better model of rare signs is the next step, not more search.
+2. **Rare signs in small corpora.** Since 0.15 signs seen once or twice are
+   read right in 82% of cases (0.14: 66%) and about half of them are claimed.
+   At 500 tokens it is 73%; many of the rest stand in a single short word that
+   fits several words of the reference. The search and the tests behind the
+   verdict still use the trigram score, so a good reading can stay *partial*.
 3. **Polyvalence is not modelled.**
 4. **Script type: synthetic only.** Detection works on synthetic scripts
    (sections above). It declines often on small or unusual corpora, many

@@ -99,6 +99,13 @@ from 500 to 4,000 tokens: 13 of 16 with dividers (0.13: 8), 14 of 16 in short
 undivided texts (0.13: 3); claims 2,241 of 2,242 right; controls claim nothing.
 Open: signs seen once or twice are read right only three times in four.
 
+Status (0.15.0, frozen set `rare-signs-v1`): once the verdict stands, every
+sign is read again with whole words of the reference, averaged over sampled
+keys. Signs seen once or twice, corpora of 500 to 2,000 tokens: 82% read right
+(0.14: 66%), 438 of 875 claimed, all right (0.14: 53). Complete readings 56 of
+61 (0.14: 46); controls claim nothing. Open: claims through a related language
+are right only 96% of the time; the verdict's own tests do not use words yet.
+
 ## M5. Unknown script type and spelling (blind levels 2 and 3)
 
 - Cipher-side likelihood that is comparable across script types and spelling conventions.
