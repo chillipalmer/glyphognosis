@@ -356,6 +356,41 @@ chain, no language), the consonant-only reading beat all 19 shuffled copies
 and all 19 decoy languages by under 0.01 nats per event. With equal search it
 does not.
 
+### Run moves (0.14)
+
+Every tenth step of the heat-bath search redraws a whole run of signs instead
+of one sign (`run_moves`, class `RunMoves`). The run is two to four signs that
+stand together at least twice in the cipher, picked in proportion to its
+repetitions. Its options are the reference's 1,000 most frequent runs of the
+same length, plus the present values, and one is drawn with probability in
+proportion to exp(change in score / temperature), the other signs held fixed.
+The score is unchanged, and null and decoy fits get the same moves (with the
+runs of their own reference).
+
+Why: the signs of a frequent word support each other. Once a frequent word is
+read as a wrong word, putting any one of its signs right leaves that sign
+among wrong neighbours and scores far worse, so moves of one sign cannot leave
+such a reading at low temperature. This is where most restarts ended on
+development cases of syllabaries of 80 to 110 signs: 85% to 95% of the signs
+right, the three or four signs of one or two frequent words wrong together,
+100 to 3,000 nats below the true key. No two restarts agreed, so the reading
+stayed *partial*. More steps or other temperatures helped little. With run
+moves nearly all restarts reached the same score, and that score was that of
+the true key or better. A restart takes about twice as long. `run_moves: false` gives the search
+before 0.14.
+
+### Equally good restarts (0.14)
+
+Two or more restarts must reach the best score before anything is claimed.
+"Reach" meant within 0.005 nats per event. In a corpus of 400 events that is
+2 nats in all, less than the 3 nats asked for a single sign value, so keys the
+data cannot tell apart were counted as failed searches. Restarts within 3
+nats of the best in total (`convergence_nats`) now count too; on corpora above
+600 events the bound per event is the wider one and nothing changes. In
+return, a sign is claimed only if at least 80% of the equally good restarts
+give it the same value (`claim_stability`), besides its margin: margins look
+at changes of one or two signs, while restarts also find larger ones.
+
 ## Hypothesis schema
 
 `hypotheses.model.Hypothesis` records script type, direction, language, sign

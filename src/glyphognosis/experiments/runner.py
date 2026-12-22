@@ -62,6 +62,9 @@ class ExperimentConfig:
     split: tuple[float, float, float] = (0.6, 0.2, 0.2)
     infer_orthography: bool = False  # blind level 2: the solver must choose the spelling convention itself
     moves: str = "heat_bath"  # search moves (0.13); "proposals" = 0.12 and earlier, see SubstitutionSolver
+    run_moves: bool = True  # 0.14: some search steps redraw a whole recurring run of signs; see RunMoves
+    convergence_nats: float = 3.0  # 0.14: restarts this close in total are equally good (0 = 0.13 behaviour)
+    claim_stability: float = 0.8  # 0.14: share of equally good restarts that must agree on a claimed value
     matched_search: bool = True  # 0.13: null/decoy tests compare equal search budgets; see solver_phase.observed_score
     word_signs: bool = True  # since 0.11: a sign may be read as a word-sign (no sound value); False = 0.10 behaviour
     spelling_search: bool = False  # experimental (0.10): also search the spelling family; not safe yet, see BENCHMARKS.md
@@ -154,7 +157,8 @@ def run_experiment(cfg: ExperimentConfig, run_dir: str | Path) -> dict[str, Any]
         "margin_split": cfg.margin_split, "equivalence_tolerance": cfg.equivalence_tolerance,
         "spelling_search": cfg.spelling_search, "word_signs": cfg.word_signs,
         "null_pooled": cfg.null_pooled, "moves": cfg.moves,
-        "matched_search": cfg.matched_search,
+        "matched_search": cfg.matched_search, "run_moves": cfg.run_moves,
+        "convergence_nats": cfg.convergence_nats, "claim_stability": cfg.claim_stability,
     }
     (solver_dir / "params.json").write_text(json.dumps(params, indent=1))
 

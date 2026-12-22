@@ -198,6 +198,8 @@ def judge(rule: str, row: dict) -> bool:
         ra, ca = row["reading_accuracy"], row["claimed_accuracy"]
         return (row["verdict"] != "inconclusive" and ra is not None and ra >= 0.8
                 and (row["claimed"] == 0 or (ca is not None and ca >= 0.95)))
+    if rule == "complete":
+        return row["verdict"] == "consistent" and row["claimed"] > 0 and judge("read", row)
     if rule == "no_claims":
         return row["claimed"] == 0 and row["verdict"] != "consistent"
     raise ValueError(rule)

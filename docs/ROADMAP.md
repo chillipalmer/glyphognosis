@@ -91,6 +91,14 @@ undivided texts; claims 99.7% right; controls claim nothing. Open: large
 syllabaries in short texts below about 4,000 tokens; restarts still end far
 apart on small corpora, so many such readings stay *partial*.
 
+Status (0.14.0, frozen set `small-corpora-v1`): restarts disagreed because the
+signs of a frequent word were wrong together, which no move of one sign can
+undo; the search now also redraws whole recurring runs of signs. Complete
+readings (restarts agree, claims right) of syllabaries of 15 to 20 consonants
+from 500 to 4,000 tokens: 13 of 16 with dividers (0.13: 8), 14 of 16 in short
+undivided texts (0.13: 3); claims 2,241 of 2,242 right; controls claim nothing.
+Open: signs seen once or twice are read right only three times in four.
+
 ## M5. Unknown script type and spelling (blind levels 2 and 3)
 
 - Cipher-side likelihood that is comparable across script types and spelling conventions.

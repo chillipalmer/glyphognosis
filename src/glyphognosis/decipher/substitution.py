@@ -76,8 +76,17 @@ class NgramTable:
         # how often each sign is the last of its unit (followed by a boundary)
         ec = Counter(sign_index[u[-1]] for u in cipher.units if u and u[-1] is not None and u[-1] in sign_index)
         self.end_counts = np.array([ec.get(i, 0) for i in range(boundary)], dtype=float)
+        self._sequences = [[sign_index.get(s) if s is not None else None for s in u] for u in cipher.units]
         n_signs = boundary + 1
         self.by_sign: list[np.ndarray] = [np.nonzero((self.grams == s).any(axis=1))[0] for s in range(n_signs)]
+
+    def recurring_runs(self, lengths: Sequence[int]) -> list[tuple[tuple[int, ...], int]]:
+        """Runs of signs of the given lengths found at least twice, with their counts (no gaps inside)."""
+        cnt: Counter = Counter()
+        for ids in self._sequences:
+            for n in lengths:
+                cnt.update(tuple(ids[i:i + n]) for i in range(len(ids) - n + 1))
+        return sorted((r, c) for r, c in cnt.items() if c > 1 and None not in r)
 
 
 WORD_SIGN = "<word-sign>"
@@ -142,7 +151,8 @@ def word_sign_table(lm: NgramLM, edges: NgramLM | None = None) -> np.ndarray:
 
 class SubstitutionSolver:
     def __init__(self, lm: NgramLM, sign_inventory: Sequence[str], seed: int = 0, channel: bool = True,
-                 word_signs: bool = False, moves: str = "proposals", heat_bath_share: float = 1 / 6):
+                 word_signs: bool = False, moves: str = "proposals", heat_bath_share: float = 1 / 6,
+                 run_moves: bool = False):
         self.lm = lm
         # channel=True scores log P(cipher) = log P(plain) + log P(signs | units), where
         # P(sign | unit) is the share of the unit's tokens written with that sign. Without
@@ -175,6 +185,11 @@ class SubstitutionSolver:
             raise ValueError("heat_bath moves need the channel term")
         self.moves = moves
         self.heat_bath_share = heat_bath_share
+        # Run moves (0.14): some heat-bath steps give a recurring run of signs the values of one
+        # of the reference's frequent runs of units, all at once. See RunMoves.
+        if run_moves and moves != "heat_bath":
+            raise ValueError("run_moves need heat_bath moves")
+        self.run_moves = run_moves
         self.units = list(lm.units) + ([WORD_SIGN] if word_signs else [])
         self.symbols = list(lm.symbols) + ([WORD_SIGN] if word_signs else [])
         self.index = {u: i for i, u in enumerate(self.symbols)}
@@ -360,6 +375,26 @@ class SubstitutionSolver:
                 best, best_key = cur, key.copy()
         return best_key, self.score(best_key, nt)
 
+    def _conditional_offsets(self, nt: NgramTable, U: np.ndarray):
+        """Lookup of the flat language-model table for "sign i takes each value of U".
+
+        For a sign i with n-grams G, the table index of every (value, n-gram) pair is a part
+        that depends on the value only (``value_offsets``) plus a part that depends on the other
+        signs' current values only (``key[G] * stride``, summed over positions). The first part
+        never changes, so it is computed once per sign and table.
+        """
+        strides = np.array([self.V ** (self.order - 1 - p) for p in range(self.order)], dtype=np.int64)
+        cache: dict[int, tuple] = {}
+
+        def get(i: int) -> tuple:
+            if i not in cache:
+                G = nt.grams[nt.by_sign[i]].T
+                mine = G == i
+                cache[i] = (G, np.where(mine, 0, strides[:, None]),
+                            U[:, None] * (mine * strides[:, None]).sum(axis=0)[None], nt.counts[nt.by_sign[i]])
+            return cache[i]
+        return get
+
     def anneal_heat_bath(self, nt: NgramTable, init: np.ndarray, rng: random.Random, steps: int,
                          t_start: float, t_end: float, locked: set[int] | None = None) -> tuple[np.ndarray, float]:
         """Anneal by full conditionals (a heat bath), the search used since 0.13.
@@ -378,6 +413,9 @@ class SubstitutionSolver:
         below the true key; the consonant-only reading, with five times fewer values, was
         searched better and fitted held-out text better, so the wrong kind of spelling was
         chosen. Nothing here depends on the script: it is how each step picks a value.
+
+        With ``run_moves`` (0.14), every tenth step redraws a whole recurring run of signs
+        instead of one sign; see ``RunMoves``.
         """
         key = init.copy()
         lock = locked or set()
@@ -385,19 +423,23 @@ class SubstitutionSolver:
         if not free or steps <= 0:
             return key, self.score(key, nt)
         U = np.array([self.index[u] for u in self.units], dtype=np.int64)
+        row = {int(u): j for j, u in enumerate(U)}
         cnt, ends = nt.sign_counts, nt.end_counts
         tot = np.bincount(key[: self.S], weights=cnt, minlength=self.V).astype(float)
+        xl_tot = _xlogx_v(tot)  # kept up to date below
         W = self.W
         n_ev = float(nt.events)
         e_w = float(ends[key[: self.S] == W].sum()) if W is not None else 0.0
-        is_w = U == W if W is not None else np.zeros(len(U), dtype=bool)
+        table = self.table.ravel()
+        offs = self._conditional_offsets(nt, U)
 
-        def ws_ll(cw, ew):  # see word_sign_ll; up to a constant, as in anneal
-            return _xlogx_v(n_ev - cw) + _xlogx_v(ew) + _xlogx_v(cw - ew)
+        def ws_ll(cw: float, ew: float) -> float:  # see word_sign_ll; up to a constant, as in anneal
+            return _xlogx(n_ev - cw) + _xlogx(ew) + _xlogx(cw - ew)
 
         nrng = np.random.default_rng(rng.randrange(2 ** 32))
         cur = self.score(key, nt)
         best, best_key = cur, key.copy()
+        runs = RunMoves(self, nt, set(free)) if self.run_moves else None
         order: list[int] = []
         for step in range(steps):
             if not order:
@@ -405,28 +447,40 @@ class SubstitutionSolver:
                 rng.shuffle(order)
             i = order.pop()
             t = t_start * (t_end / t_start) ** (step / max(1, steps - 1))
-            idx = nt.by_sign[i]
-            G, c = nt.grams[idx], nt.counts[idx]
-            M = np.where((G == i)[None], U[:, None, None], key[G][None])
-            lp = self.table[M[..., 0], M[..., 1], M[..., 2]] if self.order == 3 else self.table[M[..., 0], M[..., 1]]
-            lm_v = lp @ c
+            if runs is not None and step % RUN_MOVE_EVERY == 0 and i in runs.of_sign:
+                signs, options, delta = runs.conditional(runs.pick(i, nrng), key, tot, e_w)
+                z = np.append(delta, 0.0) / t  # last: keep the present values
+                cdf = np.exp(z - z.max()).cumsum()
+                j = int(cdf.searchsorted(nrng.random() * cdf[-1], side="right"))
+                if j < len(options):
+                    old_values, c_run = key[signs], cnt[signs]
+                    cur += float(delta[j])
+                    e_w -= float(ends[signs][old_values == W].sum()) if W is not None else 0.0
+                    np.subtract.at(tot, old_values, c_run)
+                    np.add.at(tot, options[j], c_run)
+                    xl_tot = _xlogx_v(tot)
+                    key[signs] = options[j]
+                    if cur > best:
+                        best, best_key = cur, key.copy()
+                continue
+            G, stride, value_offsets, c = offs(i)
+            lm_v = table.take(value_offsets + (key[G] * stride).sum(axis=0)) @ c
             old = int(key[i])
+            j_old = row[old]
             ci = float(cnt[i])
             # channel term: -sum_u C_u log C_u changes for the old and the new value only
-            ch = -(_xlogx_v(tot[old] - ci) - _xlogx_v(tot[old])) - (_xlogx_v(tot[U] + ci) - _xlogx_v(tot[U]))
+            ch = -(_xlogx(float(tot[old]) - ci) - xl_tot[old]) - (_xlogx_v(tot[U] + ci) - xl_tot[U])
             if W is not None:
-                cw = tot[W]
-                ew_i = float(ends[i])
-                new_cw = np.where(is_w, cw + ci, cw) - (ci if old == W else 0.0)
-                new_ew = np.where(is_w, e_w + ew_i, e_w) - (ew_i if old == W else 0.0)
-                ch = ch + np.where(is_w | (old == W), ws_ll(new_cw, new_ew) - ws_ll(cw, e_w), 0.0)
-            j_old = int(np.nonzero(U == old)[0][0])
+                cw, ew_i = float(tot[W]), float(ends[i])
+                if old == W:
+                    ch += ws_ll(cw - ci, e_w - ew_i) - ws_ll(cw, e_w)
+                else:
+                    ch[row[W]] += ws_ll(cw + ci, e_w + ew_i) - ws_ll(cw, e_w)
             ch[j_old] = 0.0
             delta = lm_v - lm_v[j_old] + ch
             z = delta / t
-            z -= z.max()
-            p = np.exp(z)
-            j = int(nrng.choice(len(U), p=p / p.sum()))
+            cdf = np.exp(z - z.max()).cumsum()
+            j = int(cdf.searchsorted(nrng.random() * cdf[-1], side="right"))
             new = int(U[j])
             if new != old:
                 cur += float(delta[j])
@@ -434,6 +488,7 @@ class SubstitutionSolver:
                     e_w += float(ends[i]) * (int(new == W) - int(old == W))
                 tot[old] -= ci
                 tot[new] += ci
+                xl_tot[old], xl_tot[new] = _xlogx(float(tot[old])), _xlogx(float(tot[new]))
                 key[i] = new
                 if cur > best:
                     best, best_key = cur, key.copy()
@@ -514,6 +569,104 @@ class SubstitutionSolver:
         return sorted(results, key=lambda kv: -kv[1])
 
 
+RUN_MOVE_EVERY = 10  # one step in this many redraws a run
+RUN_LENGTHS = (2, 3, 4)
+RUN_CACHE_BYTES = 100_000_000  # lookup tables of runs kept at a time; dropped and rebuilt beyond this
+REFERENCE_RUNS = 1000  # the reference's most frequent runs of each length are the options
+
+
+class RunMoves:
+    """Joint moves for signs that stand together (since 0.14).
+
+    A run of signs that recurs in the cipher (two to four signs, seen at least twice) is given
+    the values of one of the reference's most frequent runs of the same length, drawn from all
+    of them (and the present values) in proportion to exp(score change / temperature), the
+    other signs held fixed.
+
+    Why: the signs of a frequent word support each other. Once a frequent word is read as a wrong
+    one, putting any single sign right leaves it among wrong neighbours and scores far worse, so
+    moves of one sign cannot leave such a reading at low temperature. On development cases of
+    syllabaries of 80 to 110 signs, most restarts ended this way: nearly all signs right, the
+    three or four signs of one frequent word wrong together, hundreds of nats below the true key.
+    No restart agreed with another, and the reading stayed *partial*.
+
+    Only the cipher's own repetitions and the reference's own frequent runs are used, so nothing
+    depends on the script, and null and decoy fits get the same moves.
+    """
+
+    def __init__(self, solver: SubstitutionSolver, nt: NgramTable, free: set[int]):
+        self.solver, self.nt = solver, nt
+        by_sign: dict[int, list] = {}
+        for run, count in nt.recurring_runs(RUN_LENGTHS):
+            if free.issuperset(run) and len(self._options(run)[1]):
+                for i in set(run):
+                    by_sign.setdefault(i, []).append((run, count - 1))
+        # per sign: its runs, and the cumulated weights (repetitions) with which they are picked
+        self.of_sign = {i: ([r for r, _ in v], np.cumsum([w for _, w in v])) for i, v in by_sign.items()}
+        self._prepared: dict[tuple[int, ...], tuple] = {}
+        self._prepared_bytes = 0
+
+    def pick(self, sign: int, nrng: np.random.Generator) -> tuple[int, ...]:
+        """A recurring run containing ``sign``, in proportion to its repetitions."""
+        runs, cum = self.of_sign[sign]
+        return runs[int(cum.searchsorted(nrng.random() * cum[-1], side="right"))]
+
+    def _options(self, run: tuple[int, ...]) -> tuple[np.ndarray, np.ndarray]:
+        """Distinct signs of the run, and the values each reference run would give them.
+
+        A sign that occurs twice in the run needs the same unit in both places.
+        """
+        ref = self.solver.lm.frequent_runs(len(run), REFERENCE_RUNS)
+        signs = sorted(set(run))
+        first = [run.index(i) for i in signs]
+        same = np.all([ref[:, p] == ref[:, run.index(i)] for p, i in enumerate(run)], axis=0)
+        return np.array(signs), ref[same][:, first]
+
+    def _prepare(self, run: tuple[int, ...]) -> tuple:
+        if run not in self._prepared:
+            signs, options = self._options(run)
+            s, nt = self.solver, self.nt
+            idx = np.unique(np.concatenate([nt.by_sign[i] for i in signs]))
+            G = nt.grams[idx].T
+            strides = np.array([s.V ** (s.order - 1 - p) for p in range(s.order)], dtype=np.int64)[:, None]
+            others = np.where(np.isin(G, signs), 0, strides)
+            per_sign = np.array([((G == i) * strides).sum(axis=0) for i in signs])
+            offsets = options @ per_sign
+            if self._prepared_bytes + offsets.nbytes > RUN_CACHE_BYTES:
+                self._prepared.clear()
+                self._prepared_bytes = 0
+            self._prepared_bytes += offsets.nbytes
+            self._prepared[run] = (signs, options, G, others, per_sign, offsets, nt.counts[idx])
+        return self._prepared[run]
+
+    def conditional(self, run: tuple[int, ...], key: np.ndarray, tot: np.ndarray,
+                    e_w: float) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+        """The run's signs, the options for their values, and the score change of each option.
+
+        ``tot`` holds the tokens per value and ``e_w`` the word-signs at unit ends, under ``key``.
+        """
+        s, nt = self.solver, self.nt
+        signs, options, G, others, per_sign, option_offsets, c = self._prepare(run)
+        table = s.table.ravel()
+        old, cnt = key[signs], nt.sign_counts[signs]
+        base = (key[G] * others).sum(axis=0)
+        delta = table.take(option_offsets + base) @ c - table.take(old @ per_sign + base) @ c
+        rest = tot.copy()  # tokens per value without the run's signs
+        np.subtract.at(rest, old, cnt)
+
+        def channel(values: np.ndarray) -> np.ndarray:  # -sum_u C_u log C_u, less that of the rest
+            same = values[:, :, None] == values[:, None, :]
+            added = rest[values] + same @ cnt
+            return -((_xlogx_v(added) - _xlogx_v(rest[values])) / same.sum(axis=2)).sum(axis=1)
+
+        delta += channel(options) - channel(old[None])
+        if s.W is not None and (old == s.W).any():
+            n, cw, ew = float(nt.events), float(tot[s.W]), float(nt.end_counts[signs][old == s.W].sum())
+            ll = lambda w, e: _xlogx(n - w) + _xlogx(e) + _xlogx(w - e)  # see word_sign_ll
+            delta += ll(float(rest[s.W]), e_w - ew) - ll(cw, e_w)
+        return signs, options, delta
+
+
 def sign_margins(solver: SubstitutionSolver, key: np.ndarray, nt: NgramTable,
                  top_k: int = 3, swaps: bool = True) -> dict[str, dict]:
     """Per-sign log-likelihood margin of the assigned value over its best alternative.
@@ -570,15 +723,21 @@ def sign_margins(solver: SubstitutionSolver, key: np.ndarray, nt: NgramTable,
     return out
 
 
-def converged(results: list[tuple[np.ndarray, float]], events: float, tol: float = 0.005) -> list[tuple[np.ndarray, float]]:
-    """Restarts whose dev score per event is within ``tol`` nats of the best.
+def converged(results: list[tuple[np.ndarray, float]], events: float, tol: float = 0.005,
+              min_nats: float = 0.0) -> list[tuple[np.ndarray, float]]:
+    """Restarts whose dev score per event is within ``tol`` nats of the best, or whose total
+    score is within ``min_nats``.
+
+    The second bound (since 0.14) matters for small corpora: with 400 events, 0.005 nats per
+    event are 2 nats in all, less than the evidence asked for a single sign value (3 nats), so
+    keys that the data cannot tell apart were counted as failed searches.
 
     Restarts outside this set failed to search well; their disagreement says
     nothing about the evidence. Disagreement *within* the set is genuine
     underdetermination.
     """
     best = results[0][1]
-    return [r for r in results if (best - r[1]) / max(events, 1.0) <= tol]
+    return [r for r in results if best - r[1] <= max(tol * max(events, 1.0), min_nats)]
 
 
 def stability(results: list[tuple[np.ndarray, float]], n_signs: int, top: int | None = None) -> np.ndarray:
