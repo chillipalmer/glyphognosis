@@ -106,6 +106,14 @@ keys. Signs seen once or twice, corpora of 500 to 2,000 tokens: 82% read right
 61 (0.14: 46); controls claim nothing. Open: claims through a related language
 are right only 96% of the time; the verdict's own tests do not use words yet.
 
+Status (0.16.0, frozen set `related-languages-v1`): a reference that lacks many
+of the cipher's words is read as a relative: words coined once, merged sounds,
+regular sound changes. The targets were missed: complete readings 29 of 60
+(0.15: 30), claims 92% right (0.15: 88.5%; target 97%). Two thirds of the
+wrong claims come from choosing the wrong kind of spelling. Controls claim
+nothing. Open: spelling choice with a relative; sound changes that merge too
+many sounds.
+
 ## M5. Unknown script type and spelling (blind levels 2 and 3)
 
 - Cipher-side likelihood that is comparable across script types and spelling conventions.

@@ -477,6 +477,10 @@ tests are as before, so no additional text can be accepted. Sound changes and
 merged sounds need the reference as sounds, which the solver has when it
 chooses the spelling itself.
 
+On its held-out set this lowered the number of wrong claims but gave no more
+complete readings; see "Reading through a related language" in BENCHMARKS.md
+for the two known causes.
+
 Nothing is set per script or language. `relative_new_words: 1.0` gives the
 reading of 0.15.
 
