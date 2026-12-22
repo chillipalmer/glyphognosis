@@ -157,7 +157,7 @@ right; claimed signs (share right).
   differences between words. The changes listed in the output are therefore
   hints only.
 - **Development was too kind.** On development cases (72 with a relative)
-  the model raised complete readings from 40 to 50. Those cases were given the
+  the model raised complete readings from 40 to 50 (47 with the 80% limit). Those cases were given the
   spelling and ran without the tests behind the verdict, so they could not
   show the first problem, and they showed little of the second.
 
