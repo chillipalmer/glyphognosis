@@ -30,5 +30,9 @@
  "rare-signs-v1": {
   "sha256": "54b1f5baca6fadc68aafec72ca68716153e94d23007d4f540892561dc7265f81",
   "file": "rare-signs-v1.json"
+ },
+ "related-languages-v1": {
+  "sha256": "b03070c3f1d6bcd3cdfbf9e463dbac4e43be0df93bc30f85dc44fa9630f35b6c",
+  "file": "related-languages-v1.json"
  }
 }

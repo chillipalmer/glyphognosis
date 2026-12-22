@@ -24,12 +24,29 @@ class Evaluator:
         # Regular sound correspondence cipher-language phoneme -> reference-language phoneme,
         # present when the solver was given a related language instead of the true one.
         self.correspondence: dict[str, str] | None = data.get("correspondence")
+        # For sister languages (synth.relatives) one unit of the cipher can correspond to several
+        # units of the reference, depending on the word: unit -> all its regular counterparts.
+        self.unit_correspondence: dict[str, list[str]] | None = data.get("unit_correspondence")
 
     def corresponding(self, value: str) -> str:
         """A true unit value expressed in the reference language (phoneme by phoneme)."""
         if not self.correspondence:
             return value
         return "".join(self.correspondence.get(ch, ch) for ch in value)
+
+    def counterparts(self, value: str) -> set[str]:
+        """Every unit of the reference language that a true unit value regularly corresponds to.
+
+        Empty if the unit occurs only in words the reference does not share: no reading of its
+        sign through this reference is then right.
+        """
+        if self.unit_correspondence is not None:
+            return set(self.unit_correspondence.get(value, ()))
+        return {self.corresponding(value)}
+
+    @property
+    def related(self) -> bool:
+        return self.correspondence is not None or self.unit_correspondence is not None
 
     def sign_accuracy(self, predicted: dict[str, list[str]], token_counts: Counter | None = None,
                       kinds: tuple[str, ...] = ("phonetic",), via_correspondence: bool = False) -> dict[str, Any]:
@@ -43,7 +60,7 @@ class Evaluator:
         token-weighted if ``token_counts`` (cipher sign frequencies) is given.
         """
         signs = [s for s in predicted if self.sign_kind.get(s) in kinds]
-        tv = (lambda s: {self.corresponding(v) for v in self.sign_values[s]}) if via_correspondence \
+        tv = (lambda s: set().union(*(self.counterparts(v) for v in self.sign_values[s]))) if via_correspondence \
             else (lambda s: set(self.sign_values[s]))
         correct = {s: bool(set(predicted[s]) & tv(s)) for s in signs}
         out: dict[str, Any] = {

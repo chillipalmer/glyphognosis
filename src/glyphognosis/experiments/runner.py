@@ -28,6 +28,7 @@ from ..corpus.io import corpus_hash, load_corpus, save_corpus
 from ..corpus.transform import blind, grouped_split, subset
 from ..synth.language import LanguageConfig, SyntheticLanguage, derive_language
 from ..spelling import Spelling
+from ..synth.relatives import sister_languages, unit_correspondence
 from ..synth.script import ScriptConfig, control_corpus, generate, true_spelling
 from . import solver_phase
 from .evaluator import Evaluator, write_truth
@@ -71,7 +72,8 @@ class ExperimentConfig:
     matched_search: bool = True  # 0.13: null/decoy tests compare equal search budgets; see solver_phase.observed_score
     word_signs: bool = True  # since 0.11: a sign may be read as a word-sign (no sound value); False = 0.10 behaviour
     spelling_search: bool = False  # experimental (0.10): also search the spelling family; not safe yet, see BENCHMARKS.md
-    reference: dict[str, Any] = field(default_factory=dict)  # {} same language; {"divergence": d}; {"unrelated": True}
+    reference: dict[str, Any] = field(default_factory=dict)  # {} same language; {"divergence": d}; {"unrelated": True};
+    # {"sister": {"changes": [a, b], "replaced": share, "drift": size}}: see synth.relatives
     control: str | None = None  # e.g. "iid_powerlaw": replace the cipher by a non-linguistic control
     evaluate_test: bool = False  # touch the held-out test set only for a final, pre-registered run
 
@@ -101,7 +103,12 @@ def run_experiment(cfg: ExperimentConfig, run_dir: str | Path) -> dict[str, Any]
     if "words_per_text" in cfg.language:
         lcfg.words_per_text = tuple(cfg.language["words_per_text"])
     scfg = ScriptConfig(**{"seed": cfg.seed, **cfg.script})
-    bundle = generate(lcfg, scfg, cfg.n_inscriptions)
+    sisters = None
+    if cfg.reference.get("sister"):
+        sis = cfg.reference["sister"]
+        sisters = sister_languages(SyntheticLanguage(lcfg), tuple(sis["changes"]), float(sis.get("replaced", 0.15)),
+                                   float(sis.get("drift", 0.6)), cfg.seed)
+    bundle = generate(lcfg, scfg, cfg.n_inscriptions, lang=sisters and sisters[0])
     if cfg.control:
         # Negative control: same reference language, but the "cipher" encodes nothing.
         n_signs = len(bundle.truth.sign_values)
@@ -123,11 +130,14 @@ def run_experiment(cfg: ExperimentConfig, run_dir: str | Path) -> dict[str, Any]
     # --- solver side --------------------------------------------------------
     save_corpus(dev, solver_dir / "dev.json")
     save_corpus(val, solver_dir / "val.json")
-    ref_lang, correspondence = bundle.language, None
+    ref_lang, correspondence, units = bundle.language, None, None
     if cfg.reference.get("unrelated"):
         ref_lang = SyntheticLanguage(LanguageConfig(**{**lcfg.to_dict(), "seed": cfg.seed + 5000,
                                                        "stem_syllables": lcfg.stem_syllables,
                                                        "words_per_text": lcfg.words_per_text}))
+    elif sisters is not None:
+        ref_lang = sisters[1]
+        units = unit_correspondence(*sisters, true_spelling(scfg))
     elif cfg.reference.get("divergence") is not None:
         ref_lang, correspondence = derive_language(bundle.language, float(cfg.reference["divergence"]), cfg.seed)
     # Under a sound-based convention, the reference spelled the true way. A word-sign script
@@ -170,6 +180,8 @@ def run_experiment(cfg: ExperimentConfig, run_dir: str | Path) -> dict[str, Any]
     # --- evaluator side ------------------------------------------------------
     write_truth(eval_dir / "truth.json", truth_values, truth_kind,
                 extra={"key": key, "language": bundle.truth.language, "correspondence": correspondence,
+                       "unit_correspondence": units,
+                       "sound_changes": sisters and [[c.name() for c in x.changes] for x in sisters],
                        "reference": cfg.reference, "spelling": tsp.to_dict() if tsp is not None else None})
     save_corpus(test, eval_dir / "test.json")
     (eval_dir / "split.json").write_text(json.dumps(split.to_dict(), indent=1))
@@ -197,7 +209,7 @@ def run_experiment(cfg: ExperimentConfig, run_dir: str | Path) -> dict[str, Any]
     }
     stab = out["hypotheses"][0]["sign_stability"]
     if stab:
-        corr = {s: bool(set(best[s]) & {ev.corresponding(v) for v in ev.sign_values[s]})
+        corr = {s: bool(set(best[s]) & set().union(*(ev.counterparts(v) for v in ev.sign_values[s])))
                 for s in best if ev.sign_kind.get(s) == "phonetic"}
         hi = [corr[s] for s in corr if stab[s] >= cfg.stability_threshold]
         lo = [corr[s] for s in corr if stab[s] < cfg.stability_threshold]
@@ -206,7 +218,7 @@ def run_experiment(cfg: ExperimentConfig, run_dir: str | Path) -> dict[str, Any]
             "unstable_signs": len(lo), "unstable_accuracy": float(np.mean(lo)) if lo else None,
         }
     margins = out["sign_margins"]
-    corr_all = {s: bool(set(best[s]) & {ev.corresponding(v) for v in ev.sign_values[s]})
+    corr_all = {s: bool(set(best[s]) & set().union(*(ev.counterparts(v) for v in ev.sign_values[s])))
                 for s in best if ev.sign_kind.get(s) == "phonetic"}
     under = set(out["underdetermined_signs"])
     det = [corr_all[s] for s in corr_all if s not in under]
@@ -288,8 +300,9 @@ def reading_sets_accuracy(pred: dict[str, list[str]], ev: Evaluator, true_sp: Sp
             continue
         tv = set()
         for v in ev.sign_values[s]:
-            tv |= true_sp.readings(ev.corresponding(v), *ref_inv) if true_sp else {v}
-            if true_sp and ev.correspondence is None:
+            for c in ev.counterparts(v):
+                tv |= true_sp.readings(c, *ref_inv) if true_sp else {c}
+            if true_sp and not ev.related:
                 tv |= true_sp.readings(v, *true_inv)
         pv = set()
         for v in vals:
@@ -390,6 +403,8 @@ def _search_vs_model(solver_dir: Path, ev: Evaluator, best: dict[str, list[str]]
     lm = reference_lm(json.loads(ref_path.read_text()), params)
     solver = SubstitutionSolver(lm, dev.signs(), word_signs=params.get("word_signs", False))
     nt = solver.table_for(dev)
+    if ev.unit_correspondence is not None:
+        return {"applicable": False, "reason": "sister language: a sign can have several right values"}
     if any(len(ev.sign_values.get(s, [])) != 1 for s in dev.signs()):
         return {"applicable": False, "reason": "some signs have several or no true values (polyvalence, controls)"}
     true_value = lambda s: (WORD_SIGN if solver.word_signs and ev.sign_kind.get(s) == "logogram"

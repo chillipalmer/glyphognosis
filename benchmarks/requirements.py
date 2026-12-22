@@ -5,6 +5,7 @@
     python benchmarks/requirements.py draw spelling-choice-v1            # choosing the kind of spelling (0.13)
     python benchmarks/requirements.py draw small-corpora-v1              # complete readings from small corpora (0.14)
     python benchmarks/requirements.py draw rare-signs-v1                 # signs seen once or twice (0.15)
+    python benchmarks/requirements.py draw related-languages-v1          # only a related language is known (0.16)
     python benchmarks/frozen.py register text-requirements-v1            # record its SHA-256, then commit
     python benchmarks/requirements.py run text-requirements-v1 OUT [--workers 4] [--stages type read related controls]
     python benchmarks/requirements.py report text-requirements-v1 OUT    # tables from OUT/rows.jsonl
@@ -486,9 +487,95 @@ def draw_rare_signs_v1() -> dict:
     }
 
 
+# Only a related language is known (related-languages-v1, frozen 2026-12-22, before 0.16).
+# In rare-signs-v1 a reference one step away from the cipher's language gave 4 complete
+# readings in 8, and the claims made through it were the least reliable ones. Three kinds of
+# relative are drawn here: a descendant as in the earlier sets (divergence 0.3: about one word
+# in seven replaced), a more distant descendant (0.5: one in four), and a sister language
+# (synth.relatives): both languages have changed since they parted, so the cipher's language
+# can have merged or lost sounds that the reference keeps, and sounds can have changed only in
+# some surroundings. A small group with the right language shows what a change costs there.
+RELATIVES = {"descendant": lambda rng: {"divergence": 0.3},
+             "distant": lambda rng: {"divergence": 0.5},
+             "sister": lambda rng: {"sister": {"changes": [rng.randint(1, 4), rng.randint(1, 4)],
+                                               "replaced": 0.15, "drift": 0.6}}}
+RELATED_FAMILIES = ("syllabic", "syllabic_short", "syllabic_rich_short", "consonantal_rich_short", "alphabetic_short")
+
+
+def draw_related_languages_v1() -> dict:
+    rng = random.Random("frozen-related-languages-v1")
+    seeds = iter(range(HELD_OUT_SEED_BASE + 13000, HELD_OUT_SEED_BASE + 14000))
+    cases = []
+
+    def add(stage: str, family: str, shape: str, size: int, name: str, expect: str, **extra) -> None:
+        s, fam = next(seeds), RARE_FAMILIES[shape][0]
+        c = {"id": f"{stage}-{name}-t{size}", "stage": stage, "family": family, "tokens": size, "seed": s,
+             "expect": expect, "language": _checked_language(rng, fam, s), "script": _script(rng, fam),
+             "iters": fam["iters"], **extra}
+        c["id"] += f"-{sum(x['id'].startswith(c['id']) for x in cases)}"
+        if fam.get("words") == (1, 3):
+            c["settings"] = {"n_reference_texts": 6750}
+        cases.append(c)
+
+    for kind, reference in RELATIVES.items():
+        for shape in RELATED_FAMILIES:
+            for size, n in ((1000, 2), (2000, 2)):
+                for _ in range(n):
+                    add("related", f"{kind}, {shape}", shape, size, f"{kind}-{shape}", "complete",
+                        reference=reference(rng))
+    for shape in RELATED_FAMILIES:
+        add("read", shape, shape, 1000, shape, "complete")
+        add("read", shape, shape, 2000, shape, "complete")
+    for size, shape in ((1000, "syllabic"), (2000, "syllabic_rich_short")):
+        for name, field in [(c, {"control": c}) for c in CONTROLS.values()] + [
+                ("unrelated", {"reference": {"unrelated": True}})]:
+            add("controls", "wrong_language" if name == "unrelated" else f"control_{name}", shape, size, name,
+                "no_claims", **field)
+    add("controls", "wrong_language", "consonantal_rich_short", 2000, "unrelated-consonantal", "no_claims",
+        reference={"unrelated": True})
+    add("controls", "wrong_language", "alphabetic_short", 2000, "unrelated-alphabetic", "no_claims",
+        reference={"unrelated": True})
+    return {
+        "name": "related-languages-v1",
+        "frozen_on": "2026-12-22",
+        "purpose": "From corpora of 1,000 and 2,000 sign tokens, with the spelling withheld and only a related "
+                   "language known, how many readings are complete, how many sound signs are read right, and are "
+                   "the claims right; and do controls and unrelated languages stay unread?",
+        "families": {"descendant": "the reference descends from the cipher's language, divergence 0.3",
+                     "distant": "the same, divergence 0.5",
+                     "sister": "both descend from one ancestor, each by one to four regular sound changes (mergers, "
+                               "new sounds, losses; everywhere or only in some surroundings); 15% of the stems "
+                               "replaced, word frequencies drifted",
+                     **{k: RARE_FAMILIES[k][0]["doc"] for k in RELATED_FAMILIES}},
+        "defaults": {"n_reference_texts": 3000, "restarts": 6, "null_runs": 19, "decoy_runs": 19,
+                     "infer_orthography": True},
+        "reference_note": "families with texts of one to three words get 6,750 reference texts (about 13,500 "
+                          "words), the others 3,000 texts (case field settings)",
+        "stop_rule": None,
+        "main_measure": "cases of stage 'related' that pass the rule 'complete'; beside it, over the same cases, "
+                        "the share of sound signs read right and the share of claims that are right",
+        "success": "more related cases pass, at least 97% of the claims made through a relative are right, no "
+                   "fewer cases with the right language pass, and no control claims a sign",
+        "pass_rules": {
+            "complete": "verdict is consistent, at least one sign is claimed, at least 80% of sound signs are read "
+                        "right (a value is right if it is a regular counterpart of the sign's true value in the "
+                        "reference language), and claimed signs are at least 95% right",
+            "no_claims": "no sign value is claimed and the verdict is not consistent",
+        },
+        "reported": {
+            "kind": "for every reading case run: the kind of spelling chosen against the true kind",
+            "read": "for every reading case run: whether it passes the rule 'read' of the earlier sets, which "
+                    "also accepts a partial verdict",
+            "by_count": "for every reading case: sound signs, signs read right, claims and right claims, by the "
+                        "sign's number of tokens in dev and val (1-2, 3-5, 6 and more)",
+        },
+        "cases": cases,
+    }
+
+
 DRAWERS = {"text-requirements-v1": draw_text_requirements_v1, "short-undivided-v1": draw_short_undivided_v1,
            "spelling-choice-v1": draw_spelling_choice_v1, "small-corpora-v1": draw_small_corpora_v1,
-           "rare-signs-v1": draw_rare_signs_v1}
+           "rare-signs-v1": draw_rare_signs_v1, "related-languages-v1": draw_related_languages_v1}
 
 # ---------------------------------------------------------------------------
 # running cases
@@ -725,7 +812,8 @@ def report(spec: dict, out: Path) -> str:
         lines += ["", "*needs*: smallest size from which at least 9 of 10 corpora are named correctly at that "
                       "size and every larger one.", ""]
     for st, title in (("read", "Reading with the right language, spelling withheld"),
-                      ("related", f"Reading with a close relative (divergence {RELATED_DIVERGENCE}), spelling withheld")):
+                      ("related", "Reading with a related language, spelling withheld" if spec["name"] == "related-languages-v1"
+                       else f"Reading with a close relative (divergence {RELATED_DIVERGENCE}), spelling withheld")):
         rr = by(st)
         if not rr:
             continue
