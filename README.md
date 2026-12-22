@@ -9,7 +9,7 @@ held-out evidence, and say plainly when the evidence is not enough.
 
 ## Status
 
-Version 0.13. What works today:
+Version 0.14. What works today:
 
 - **Corpus layer**: a universal inscription schema (nested segments, explicit
   reading orders, damaged/missing/uncertain signs, alternatives, spatial boxes,
@@ -57,7 +57,10 @@ at 2,000 and 16,000, two of three at 4,000 and 8,000); a plain syllabary in such
 sign at once, so syllabaries with large sign inventories (about 75 to 120
 signs) are read far more often: with word dividers every seed from 8,000
 tokens (0.12: not reached), and the right kind of spelling is chosen in every
-held-out run.
+held-out run. Since 0.14 the search can change a whole recurring run of signs
+at once, so independent searches agree on small corpora: on a new held-out set
+such large syllabaries got a complete reading in every case run from 2,000
+tokens, and in 11 of 16 at 500 and 1,000.
 
 Historical corpora are not included. See [docs/ROADMAP.md](docs/ROADMAP.md).
 Results count only on held-out cases, frozen before the change they judge:

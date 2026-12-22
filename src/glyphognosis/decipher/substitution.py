@@ -571,6 +571,7 @@ class SubstitutionSolver:
 
 RUN_MOVE_EVERY = 10  # one step in this many redraws a run
 RUN_LENGTHS = (2, 3, 4)
+RUN_CACHE_BYTES = 100_000_000  # lookup tables of runs kept at a time; dropped and rebuilt beyond this
 REFERENCE_RUNS = 1000  # the reference's most frequent runs of each length are the options
 
 
@@ -603,6 +604,7 @@ class RunMoves:
         # per sign: its runs, and the cumulated weights (repetitions) with which they are picked
         self.of_sign = {i: ([r for r, _ in v], np.cumsum([w for _, w in v])) for i, v in by_sign.items()}
         self._prepared: dict[tuple[int, ...], tuple] = {}
+        self._prepared_bytes = 0
 
     def pick(self, sign: int, nrng: np.random.Generator) -> tuple[int, ...]:
         """A recurring run containing ``sign``, in proportion to its repetitions."""
@@ -629,7 +631,12 @@ class RunMoves:
             strides = np.array([s.V ** (s.order - 1 - p) for p in range(s.order)], dtype=np.int64)[:, None]
             others = np.where(np.isin(G, signs), 0, strides)
             per_sign = np.array([((G == i) * strides).sum(axis=0) for i in signs])
-            self._prepared[run] = (signs, options, G, others, per_sign, options @ per_sign, nt.counts[idx])
+            offsets = options @ per_sign
+            if self._prepared_bytes + offsets.nbytes > RUN_CACHE_BYTES:
+                self._prepared.clear()
+                self._prepared_bytes = 0
+            self._prepared_bytes += offsets.nbytes
+            self._prepared[run] = (signs, options, G, others, per_sign, offsets, nt.counts[idx])
         return self._prepared[run]
 
     def conditional(self, run: tuple[int, ...], key: np.ndarray, tot: np.ndarray,

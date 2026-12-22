@@ -36,6 +36,155 @@ language and the right script type.
    up); each sign is claimed only if its value beats every alternative by
    3 nats on held-out text.
 
+## Complete readings from small corpora (small-corpora-v1): 0.13 and 0.14
+
+```bash
+python benchmarks/requirements.py run small-corpora-v1 out/small --stages read controls   # about 2 to 3 hours on 4 cores
+```
+
+The question: from 500 to 4,000 sign tokens, with the spelling withheld, does
+the solver give a *complete* reading? The pass rule is stricter than in the
+earlier sets: the verdict must be consistent (independent restarts agree) and
+signs must be claimed and right; a partial verdict that claims nothing no
+longer passes. The set was drawn and registered
+(`benchmarks/frozen/small-corpora-v1.json`, commit dfd41c2) before the decoder
+was changed, and run once before and once after. "Before" is 0.13 with a
+faster search step (commit d2bbf74) that gave the same keys and scores as
+0.13.0 on the development cases compared. Seeds are held out (911000 and up).
+The "rich" families have 15 to 20 consonants and 5 or 6 vowels; "short"
+families have texts of one to three words and no word dividers.
+
+### Before (0.13)
+
+| family | 500 | 1,000 | 2,000 | 4,000 | needs |
+|---|---|---|---|---|---|
+| syllabic | 2/3; 0.93; 39 (1.00) | 2/3; 1.00; 54 (1.00) | 2/3; 0.96; 83 (1.00) | 3/3; 1.00; 117 (1.00) | 4,000 |
+| syllabic_short | 1/3; 0.71; 32 (1.00) | 1/3; 0.85; 24 (1.00) | 2/3; 0.95; 78 (1.00) | 2/3; 1.00; 83 (1.00) | not reached |
+| syllabic_rich | 0/4; 0.66; 12 (0.83) | 1/4; 0.80; 76 (0.97) | 4/4; 0.95; 203 (1.00) | 3/4; 0.95; 217 (1.00) | not reached |
+| syllabic_rich_short | 0/4; 0.64; 0 (n/a) | 2/4; 0.86; 94 (1.00) | 1/4; 0.93; 75 (1.00) | 0/4; 0.88; 0 (n/a) | not reached |
+| logosyllabic_short | 0/2; 0.43; 17 (0.94) | 1/2; 0.76; 23 (1.00) | 1/2; 0.87; 78 (1.00) | 2/2; 0.97; 103 (1.00) | 4,000 |
+| consonantal_rich_short | 2/3; 0.94; 31 (1.00) | 3/3; 1.00; 50 (1.00) | 3/3; 1.00; 45 (1.00) | - | 1,000 |
+| alphabetic_short | 3/3; 1.00; 42 (1.00) | 3/3; 1.00; 45 (1.00) | - | - | 500 |
+
+### After (0.14)
+
+| family | 500 | 1,000 | 2,000 | 4,000 | needs |
+|---|---|---|---|---|---|
+| syllabic | 2/3; 0.93; 39 (1.00) | 3/3; 1.00; 94 (1.00) | 3/3; 0.96; 141 (1.00) | - | 1,000 |
+| syllabic_short | 2/3; 0.90; 56 (1.00) | 2/3; 0.90; 82 (1.00) | 2/3; 0.95; 77 (1.00) | 3/3; 1.00; 134 (1.00) | 4,000 |
+| syllabic_rich | 2/4; 0.81; 51 (1.00) | 3/4; 0.90; 123 (1.00) | 4/4; 0.98; 216 (1.00) | 4/4; 0.99; 283 (1.00) | 2,000 |
+| syllabic_rich_short | 2/4; 0.78; 79 (1.00) | 4/4; 0.92; 176 (1.00) | 4/4; 0.96; 229 (1.00) | - | 1,000 |
+| logosyllabic_short | 0/2; 0.43; 18 (0.94) | 1/2; 0.81; 51 (1.00) | 2/2; 0.88; 77 (1.00) | 2/2; 0.97; 103 (1.00) | 2,000 |
+| consonantal_rich_short | 2/3; 0.94; 31 (1.00) | 3/3; 1.00; 50 (1.00) | 3/3; 1.00; 45 (1.00) | - | 1,000 |
+| alphabetic_short | 3/3; 1.00; 42 (1.00) | 3/3; 1.00; 45 (1.00) | - | - | 500 |
+
+*Cell*: seeds passing the *complete* rule; median share of sound signs read
+right; claimed signs (share right). *needs*: smallest size from which every
+seed passes at that size and every larger one. '-' = not run, every seed passed
+at two smaller sizes (counted as passed).
+
+### Verdicts, before (0.13)
+
+| family | runs | complete | read | consistent | partial | inconclusive | claimed signs (right) |
+|---|---|---|---|---|---|---|---|
+| syllabic | 12 | 9 | 11 | 9 | 3 | 0 | 293 (293) |
+| syllabic_short | 12 | 6 | 8 | 8 | 4 | 0 | 217 (217) |
+| syllabic_rich | 16 | 8 | 8 | 11 | 4 | 1 | 508 (503) |
+| syllabic_rich_short | 16 | 3 | 11 | 3 | 11 | 2 | 169 (169) |
+| logosyllabic_short | 8 | 4 | 4 | 6 | 1 | 1 | 221 (220) |
+| consonantal_rich_short | 9 | 8 | 8 | 9 | 0 | 0 | 126 (126) |
+| alphabetic_short | 6 | 6 | 6 | 6 | 0 | 0 | 87 (87) |
+
+### Verdicts, after (0.14)
+
+| family | runs | complete | read | consistent | partial | inconclusive | claimed signs (right) |
+|---|---|---|---|---|---|---|---|
+| syllabic | 9 | 8 | 8 | 8 | 1 | 0 | 274 (274) |
+| syllabic_short | 12 | 9 | 9 | 12 | 0 | 0 | 349 (349) |
+| syllabic_rich | 16 | 13 | 13 | 15 | 1 | 0 | 673 (673) |
+| syllabic_rich_short | 12 | 10 | 10 | 11 | 1 | 0 | 484 (484) |
+| logosyllabic_short | 8 | 5 | 5 | 7 | 0 | 1 | 249 (248) |
+| consonantal_rich_short | 9 | 8 | 8 | 9 | 0 | 0 | 126 (126) |
+| alphabetic_short | 6 | 6 | 6 | 6 | 0 | 0 | 87 (87) |
+
+*read* is the pass rule of the earlier sets.
+
+### Controls (must claim nothing), before (0.13)
+
+| case | tokens | signs | verdict | signs claimed | passed |
+|---|---|---|---|---|---|
+| control_chain_random | 500 | 66 | inconclusive | 0 | yes |
+| control_chain_random | 1,000 | 83 | inconclusive | 0 | yes |
+| control_chain_random | 2,000 | 78 | inconclusive | 0 | yes |
+| control_chain_random | 4,000 | 112 | inconclusive | 0 | yes |
+| control_iid_powerlaw | 500 | 66 | inconclusive | 0 | yes |
+| control_iid_powerlaw | 1,000 | 67 | inconclusive | 0 | yes |
+| control_iid_powerlaw | 2,000 | 89 | inconclusive | 0 | yes |
+| control_iid_powerlaw | 4,000 | 98 | inconclusive | 0 | yes |
+| control_slots | 500 | 45 | consistent | 32 | **no** |
+| control_slots | 1,000 | 95 | inconclusive | 0 | yes |
+| control_slots | 2,000 | 80 | inconclusive | 0 | yes |
+| control_slots | 4,000 | 125 | inconclusive | 0 | yes |
+| wrong_language | 500 | 55 | inconclusive | 0 | yes |
+| wrong_language | 1,000 | 35 | inconclusive | 0 | yes |
+| wrong_language | 2,000 | 97 | partial | 0 | yes |
+| wrong_language | 4,000 | 88 | inconclusive | 0 | yes |
+
+### Controls (must claim nothing), after (0.14)
+
+| case | tokens | signs | verdict | signs claimed | passed |
+|---|---|---|---|---|---|
+| control_chain_random | 500 | 66 | inconclusive | 0 | yes |
+| control_chain_random | 1,000 | 83 | partial | 0 | yes |
+| control_chain_random | 2,000 | 78 | inconclusive | 0 | yes |
+| control_chain_random | 4,000 | 112 | inconclusive | 0 | yes |
+| control_iid_powerlaw | 500 | 66 | inconclusive | 0 | yes |
+| control_iid_powerlaw | 1,000 | 67 | inconclusive | 0 | yes |
+| control_iid_powerlaw | 2,000 | 89 | inconclusive | 0 | yes |
+| control_iid_powerlaw | 4,000 | 98 | inconclusive | 0 | yes |
+| control_slots | 500 | 45 | inconclusive | 0 | yes |
+| control_slots | 1,000 | 95 | inconclusive | 0 | yes |
+| control_slots | 2,000 | 80 | inconclusive | 0 | yes |
+| control_slots | 4,000 | 125 | inconclusive | 0 | yes |
+| wrong_language | 500 | 55 | partial | 0 | yes |
+| wrong_language | 1,000 | 35 | inconclusive | 0 | yes |
+| wrong_language | 2,000 | 97 | partial | 0 | yes |
+| wrong_language | 4,000 | 88 | partial | 0 | yes |
+
+### What the numbers say
+
+- **Restarts now agree.** Before, 21 runs ended partial because restarts did
+  not agree; after, one.
+- **Large syllabaries are read completely from small corpora.** Cases passing,
+  summed over sizes: 8/16 before and 13/16 after with word dividers; 3/16 and
+  14/16 in short texts without dividers (the four of these at 4,000 were not
+  run, under the stopping rule). Every seed passes from 2,000 tokens
+  with dividers and from 1,000 without (before: neither reached). Three or
+  four seeds per size are few, so read the thresholds as approximate.
+- **Other families.** Plain syllabaries 9/12 to 11/12, in short texts 6/12 to
+  9/12; syllabaries with 50 to 100 word-signs in short texts 4/8 to 5/8.
+  Consonant-only (11/12) and one-per-sound scripts (12/12) are unchanged. No
+  case that passed before fails after.
+- **Claims.** 2,241 of 2,242 claimed signs right after (before: 1,615 of
+  1,621). At 500 tokens a complete reading still claims only 9 to 31 signs.
+- **Controls.** After, all 16 claim nothing. Before, one failed: a slot pattern
+  of 500 tokens was read as *consistent* with 32 signs claimed. That does not
+  show that 0.14 repairs it: each test accepts by chance in up to 1 run in 20,
+  so a rare accepted control must be expected in any version.
+- **What still fails** is mostly 500 tokens (9 of 13 failures), and it is the
+  evidence, no longer the search. In all 47 syllabary runs after the change
+  where the true key can be scored, the key found scores as well as the true
+  key on the fitting text (within 3 nats) or better. Of the signs seen six
+  times or more in the fitting text 99.9% are read right (1,423 of 1,424), of
+  those seen three to five times 97%, of those seen once or twice 76%.
+- **Cost.** A syllabary case takes about 5 minutes on one core (before, with
+  the faster step, about 2).
+- **After the run**, the memory used by run moves was capped; keys and scores on
+  development cases are the same with and without the cap.
+- **How the cause was found.** On development cases the stuck restarts had
+  nearly every sign right except the three or four signs of a frequent word,
+  all wrong together. See "Run moves (0.14)" in ARCHITECTURE.md.
+
 ## Choosing the kind of spelling (spelling-choice-v1): 0.12 and 0.13
 
 ```bash
@@ -1346,8 +1495,10 @@ right), not the convention choice.
    strict; readings that are 76% to 88% right are withheld at d 0.5 to 0.75. A
    model of regular sound correspondences (letting the key absorb systematic
    shifts) is the natural next step.
-2. **Syllabic search convergence.** Many syllabic runs stay *partial* because
-   only one restart reaches the best reading.
+2. **Rare signs in small corpora.** Since 0.14 restarts agree and the search
+   reaches keys that score as well as the true one, but signs seen once or
+   twice are read right only about three times in four (they are rarely
+   claimed). A better model of rare signs is the next step, not more search.
 3. **Polyvalence is not modelled.**
 4. **Script type: synthetic only.** Detection works on synthetic scripts
    (sections above). It declines often on small or unusual corpora, many

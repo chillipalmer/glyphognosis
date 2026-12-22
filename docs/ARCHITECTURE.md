@@ -375,8 +375,8 @@ development cases of syllabaries of 80 to 110 signs: 85% to 95% of the signs
 right, the three or four signs of one or two frequent words wrong together,
 100 to 3,000 nats below the true key. No two restarts agreed, so the reading
 stayed *partial*. More steps or other temperatures helped little. With run
-moves nearly all restarts reached the same score, at the same cost, and that
-score was that of the true key or better. `run_moves: false` gives the search
+moves nearly all restarts reached the same score, and that score was that of
+the true key or better. A restart takes about twice as long. `run_moves: false` gives the search
 before 0.14.
 
 ### Equally good restarts (0.14)
