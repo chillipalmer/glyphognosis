@@ -69,6 +69,10 @@ class ExperimentConfig:
     rare_signs: bool = True  # 0.15: final sign values from samples of keys under a word model; see decipher.word_model
     claim_probability: float = 0.99  # 0.15: share of those samples that must agree on a claimed value
     claim_max_new_words: float = 0.5  # 0.15: no claims on that share when more of the cipher's words than this are new
+    relative_new_words: float = 0.25  # 0.16: above this share of new words the reference is read as a relative
+    # of the cipher's language, see decipher.related; 1.0 = 0.15 behaviour
+    relative_max_new_words: float = 0.8  # 0.16: no claims through a relative when more words than this are new
+    sound_changes: bool = True  # 0.16: with such a relative, also look for regular sound changes
     matched_search: bool = True  # 0.13: null/decoy tests compare equal search budgets; see solver_phase.observed_score
     word_signs: bool = True  # since 0.11: a sign may be read as a word-sign (no sound value); False = 0.10 behaviour
     spelling_search: bool = False  # experimental (0.10): also search the spelling family; not safe yet, see BENCHMARKS.md
@@ -174,6 +178,8 @@ def run_experiment(cfg: ExperimentConfig, run_dir: str | Path) -> dict[str, Any]
         "convergence_nats": cfg.convergence_nats, "claim_stability": cfg.claim_stability,
         "rare_signs": cfg.rare_signs, "claim_probability": cfg.claim_probability,
         "claim_max_new_words": cfg.claim_max_new_words,
+        "relative_new_words": cfg.relative_new_words, "sound_changes": cfg.sound_changes,
+        "relative_max_new_words": cfg.relative_max_new_words,
     }
     (solver_dir / "params.json").write_text(json.dumps(params, indent=1))
 

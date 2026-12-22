@@ -430,6 +430,56 @@ with a close relative as reference this kept claims as often right as before
 
 Nothing is set per script. `rare_signs: false` gives the reading before 0.15.
 
+### Reading through a related language (0.16)
+
+The word model takes the reference's words for the cipher's own. With a
+relative of the cipher's language that misleads it, and more so the more
+frequent the words are that differ: a word seen forty times that the relative
+has replaced counted as forty pieces of evidence that its signs must spell
+something the reference knows, and its signs were read wrongly with great
+confidence. That, not the sound shifts, caused most wrong values in
+development. (A shift of one sound into another, everywhere, is no obstacle:
+the key simply gives the sign the reference's sound.)
+
+So when the word model finds that more than a quarter of the cipher's words
+are new to the reference (`relative_new_words`), the signs are read by another
+model (`decipher/related.py`):
+
+- **A word is coined once.** The cipher's lexicon is drawn from the
+  reference's words and from new words; a word used again is only used again.
+  Its first occurrence is the evidence for its reading, the others count as
+  far as word frequencies in the two languages agree, which is fitted too.
+  Without word dividers the division into words is sampled along with the key.
+- **Endings.** A relative with another ending makes one sign look like another
+  in every word it closes. If a sign stands mostly at one edge of its words,
+  its value is claimed only if its other places support it as well.
+- **Merged sounds.** Where the reference has merged two consonants or vowels, a
+  syllabary shows two whole rows or columns of signs with the same reading.
+  The model can expect such doubles together.
+- **Regular sound changes.** The sampler then looks for the one regular change
+  of the reference's words (a sound becomes another or is lost: everywhere,
+  at the beginning, at the end, between vowels, before a consonant or before a
+  given vowel) that explains the cipher's words best, applies it, and looks
+  again, up to six times. A change must gain ten nats more than the cost of
+  naming it. Every changed word is kept in its old form too, since changes
+  have exceptions. The changes found are listed in the output
+  (`related_language.sound_changes`). They are hints, not claims: each also
+  depends on the key.
+- **Fresh searches.** The sampler starts from the search's key and from new
+  searches in which every word counts once; half of the last chains use the
+  changed words, half do not, and a claim needs 99% over all of them.
+
+Held-out margins support no claims here, because they count every occurrence
+of a replaced word. If more than 80% of the words are new
+(`relative_max_new_words`), nothing is claimed: on development cases claims
+were right 98% of the time below that and 90% above. The verdict and all its
+tests are as before, so no additional text can be accepted. Sound changes and
+merged sounds need the reference as sounds, which the solver has when it
+chooses the spelling itself.
+
+Nothing is set per script or language. `relative_new_words: 1.0` gives the
+reading of 0.15.
+
 ## Hypothesis schema
 
 `hypotheses.model.Hypothesis` records script type, direction, language, sign
