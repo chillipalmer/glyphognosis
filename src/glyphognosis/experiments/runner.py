@@ -65,6 +65,9 @@ class ExperimentConfig:
     run_moves: bool = True  # 0.14: some search steps redraw a whole recurring run of signs; see RunMoves
     convergence_nats: float = 3.0  # 0.14: restarts this close in total are equally good (0 = 0.13 behaviour)
     claim_stability: float = 0.8  # 0.14: share of equally good restarts that must agree on a claimed value
+    rare_signs: bool = True  # 0.15: final sign values from samples of keys under a word model; see decipher.word_model
+    claim_probability: float = 0.99  # 0.15: share of those samples that must agree on a claimed value
+    claim_max_new_words: float = 0.5  # 0.15: no claims on that share when more of the cipher's words than this are new
     matched_search: bool = True  # 0.13: null/decoy tests compare equal search budgets; see solver_phase.observed_score
     word_signs: bool = True  # since 0.11: a sign may be read as a word-sign (no sound value); False = 0.10 behaviour
     spelling_search: bool = False  # experimental (0.10): also search the spelling family; not safe yet, see BENCHMARKS.md
@@ -159,6 +162,8 @@ def run_experiment(cfg: ExperimentConfig, run_dir: str | Path) -> dict[str, Any]
         "null_pooled": cfg.null_pooled, "moves": cfg.moves,
         "matched_search": cfg.matched_search, "run_moves": cfg.run_moves,
         "convergence_nats": cfg.convergence_nats, "claim_stability": cfg.claim_stability,
+        "rare_signs": cfg.rare_signs, "claim_probability": cfg.claim_probability,
+        "claim_max_new_words": cfg.claim_max_new_words,
     }
     (solver_dir / "params.json").write_text(json.dumps(params, indent=1))
 
@@ -394,6 +399,8 @@ def _search_vs_model(solver_dir: Path, ev: Evaluator, best: dict[str, list[str]]
         return {"applicable": False, "reason": "unrelated reference language"}
     if len(true_map) < len(dev.signs()) or not nt.events:
         return {"applicable": False, "reason": "some signs have no single phonetic value in the model"}
+    if (sol or {}).get("search_key"):  # the key the search found, before rare signs were read again
+        best = {s: [v] for s, v in sol["search_key"].items()}
     found = solver.score(solver.key_array({s: v[0] for s, v in best.items()}), nt) / nt.events
     true = solver.score(solver.key_array(true_map), nt) / nt.events
     return {"applicable": True, "true_key_dev_ll_per_event": true, "found_key_dev_ll_per_event": found,

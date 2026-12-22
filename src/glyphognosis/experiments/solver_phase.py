@@ -17,6 +17,7 @@ import numpy as np
 from ..corpus.io import load_corpus
 from ..decipher.lm import NgramLM
 from ..decipher.substitution import CipherText, SubstitutionSolver, converged, sign_margins, stability, to_hypothesis
+from ..decipher.word_model import WordModel, read_rare_signs
 from ..decipher.spelling_search import refine_spelling
 from ..spelling import Spelling, spell_texts
 from ..stats.baselines import surrogate
@@ -91,6 +92,7 @@ def fit_and_score(dev: CipherText, val: CipherText, lm: NgramLM, unit_freq: dict
             "val_events": nt_val.events,
         },
         "stability": stability(conv, solver.S),
+        "events": nt_dev.events,
         "n_converged": len(conv),
     }
 
@@ -615,6 +617,7 @@ def run(solver_dir: Path, out_dir: Path) -> dict[str, Any]:
         verdict = "consistent"
         reason = ("held-out fit beats the null and equally good restarts agree; this is predictive "
                   "consistency with the reference language, not proof of a reading")
+    tol_conv = params.get("convergence_tolerance", 0.005)
     # Per-sign margins. Measured on held-out val by default: margins on the
     # data the key was fitted to are inflated by the fit itself (selection
     # bias), which made small-corpus margins badly overconfident.
@@ -630,12 +633,38 @@ def run(solver_dir: Path, out_dir: Path) -> dict[str, Any]:
         # looks only at changes of one or two signs, the restarts also find larger ones.
         stable = {s: main["stability"][i] >= params.get("claim_stability", 0.0) for i, s in enumerate(solver.signs)}
         under = sorted(s for s, m in margins.items() if m["margin"] < mthr or not stable[s])
+    # Since 0.15 the verdict above still rests on the key the search fitted on dev, tested on val.
+    # Once it stands, every sign is read again from all the text the solver has (dev and val),
+    # with whole words of the reference and averaged over keys (decipher.word_model).
+    rare, probability = None, {}
+    search_key = solver.key_dict(main["best_key"])
+    if params.get("rare_signs", False) and not (ortho_inference or {}).get("none_of_these"):
+        tol_nats = max(tol_conv * main["events"], params.get("convergence_nats", 0.0))
+        starts_from = [k for k, sc in main["results"] if main["results"][0][1] - sc <= tol_nats]
+        rare = read_rare_signs(solver, starts_from, dev.units + val.units,
+                               WordModel(ref, lm.units, dividers, order=params["lm_order"]), seed=seed)
+        final = solver.key_dict(rare.key)
+        probability = {s: float(rare.probability[i]) for i, s in enumerate(solver.signs)}
+        hyps[0].sign_values = {s: [u] for s, u in final.items()}
+        if verdict == "consistent":
+            # A margin on val says nothing about a sign that val does not contain, so a value may
+            # also be claimed on its probability. A claim by margin must survive the new reading.
+            # The probability takes the reference's words for the cipher's own. When most of the
+            # cipher's words look new (a relative of the language), only the margin supports claims.
+            trusted = rare.new_word_rate <= params.get("claim_max_new_words", 0.5)
+            p_claim = params.get("claim_probability", 0.99) if trusted else float("inf")
+            by_margin = set(final) - set(under)
+            under = sorted(s for s in final if probability[s] < p_claim and not (
+                s in by_margin and final[s] == search_key[s] and probability[s] >= 0.9))
     hyps[0].open_questions = [f"sign {s} is underdetermined: {margin_split} margin {margins[s]['margin']:.2f} nats, "
                               f"stability {main['stability'][solver.sign_index[s]]:.2f}"
                               for s in under]
     if verdict != "inconclusive" and under:
-        reason += (f"; {len(under)} of {len(margins)} signs remain underdetermined "
-                   f"({margin_split} margin < {mthr} nats, or equally good restarts disagree)")
+        why = f"{margin_split} margin < {mthr} nats, or equally good restarts disagree"
+        if rare is not None and verdict == "consistent":
+            why += (f"; and probability under the word model < {params.get('claim_probability', 0.99)}" if trusted else
+                    "; the word model supports no claims, since most of the cipher's words are new to the reference")
+        reason += f"; {len(under)} of {len(margins)} signs remain underdetermined ({why})"
 
     out_dir.mkdir(parents=True, exist_ok=True)
     payload = {
@@ -663,6 +692,13 @@ def run(solver_dir: Path, out_dir: Path) -> dict[str, Any]:
         "sign_margins": margins,
         "sign_margins_dev": margins_dev,
         "margin_split": margin_split,
+        "search_key": search_key,
+        "sign_probability": probability,
+        "rare_signs": None if rare is None else {
+            "new_word_rate": rare.new_word_rate, "chain_scores": rare.chain_scores,
+            "signs_changed": sum(hyps[0].sign_values[s] != [u] for s, u in search_key.items()),
+            "definition": "sign values are the most frequent ones over sampled keys given dev and val, with the "
+                          "reference's words; scores, margins and the verdict belong to search_key, fitted on dev"},
         "underdetermined_signs": under,
         "margin_threshold": mthr,
         "verdict": verdict,
