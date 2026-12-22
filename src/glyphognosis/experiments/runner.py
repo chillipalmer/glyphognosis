@@ -212,6 +212,7 @@ def run_experiment(cfg: ExperimentConfig, run_dir: str | Path) -> dict[str, Any]
     }
     true_h = "control" if cfg.control else _true_hypothesis(scfg)
     metrics["readings"] = _reading_metrics(out, ev, bundle.language, ref_lang, tsp, cfg, all_counts)
+    metrics["by_count"] = _accuracy_by_count(out, ev, bundle.language, ref_lang, tsp, cfg, all_counts)
     metrics["word_signs"] = _word_sign_metrics(out, ev)
     metrics["search_vs_model"] = _search_vs_model(solver_dir, ev, best, eval_dir, out, true_h)
     if out.get("orthography_inference"):
@@ -308,6 +309,32 @@ def _reading_metrics(out, ev, lang, ref_lang, tsp, cfg, counts) -> dict[str, Any
             "all_signs": reading_sets_accuracy(best, ev, tsp, sol, inv, rinv, counts),
             "claimed_signs": reading_sets_accuracy(best, ev, tsp, sol, inv, rinv, counts, claimed)
             if claimed else {"n_signs_evaluated": 0}}
+
+
+COUNT_BINS = (("1-2", 1, 2), ("3-5", 3, 5), ("6+", 6, float("inf")))
+
+
+def _accuracy_by_count(out, ev, lang, ref_lang, tsp, cfg, counts) -> dict[str, Any] | None:
+    """Sound signs, signs read right and claims, by the sign's number of tokens in dev and val."""
+    if cfg.control or tsp is None:
+        return None
+    sol = solver_spelling(out, tsp)
+    best = out["hypotheses"][0]["sign_values"]
+    claimed = set(best) - set(out["underdetermined_signs"])
+    none = bool((out.get("orthography_inference") or {}).get("none_of_these"))  # no spelling chosen: nothing is read
+    inv = (list(lang.consonants), list(lang.vowels))
+    rinv = (list(ref_lang.consonants), list(ref_lang.vowels))
+    res = {}
+    for name, lo, hi in COUNT_BINS:
+        signs = {s for s in best if ev.sign_kind.get(s) == "phonetic" and lo <= counts.get(s, 0) <= hi}
+
+        def right(sub: set[str]) -> int:
+            if not sub or none:
+                return 0
+            return round(len(sub) * reading_sets_accuracy(best, ev, tsp, sol, inv, rinv, counts, sub)["type_accuracy"])
+        res[name] = {"signs": len(signs), "right": right(signs), "claimed": len(signs & claimed),
+                     "claimed_right": right(signs & claimed)}
+    return res
 
 
 def _word_sign_metrics(out: dict[str, Any], ev: Evaluator) -> dict[str, Any]:

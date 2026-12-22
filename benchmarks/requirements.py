@@ -4,6 +4,7 @@
     python benchmarks/requirements.py draw short-undivided-v1            # short texts without dividers (0.12)
     python benchmarks/requirements.py draw spelling-choice-v1            # choosing the kind of spelling (0.13)
     python benchmarks/requirements.py draw small-corpora-v1              # complete readings from small corpora (0.14)
+    python benchmarks/requirements.py draw rare-signs-v1                 # signs seen once or twice (0.15)
     python benchmarks/frozen.py register text-requirements-v1            # record its SHA-256, then commit
     python benchmarks/requirements.py run text-requirements-v1 OUT [--workers 4] [--stages type read related controls]
     python benchmarks/requirements.py report text-requirements-v1 OUT    # tables from OUT/rows.jsonl
@@ -395,8 +396,99 @@ def draw_small_corpora_v1() -> dict:
     }
 
 
+# Signs seen once or twice (rare-signs-v1, frozen 2026-12-22, before 0.15).
+# In small-corpora-v1 most remaining failures were readings with nearly every token right and
+# too many rare signs wrong. The measure here is the share of sound signs with one or two
+# tokens in the solver's text (dev and val) that are read right, over every reading case, with
+# the claims made for such signs beside it; the rule "complete" is kept as the pass rule.
+# There is no stopping rule, so before and after are measured on the same signs. Two groups
+# guard against assumptions that only suit the generator: syllabaries in which 30% of the
+# syllables have two or three interchangeable signs (a model that takes for granted that two
+# signs never share a value fails there), and a close relative as reference (a model that
+# leans on the reference's exact words may fail there).
+RARE_FAMILIES = {
+    "syllabic": (CHOICE_FAMILIES["syllabic"], (3, 3, 2)),
+    "syllabic_short": (CHOICE_FAMILIES["syllabic_short"], (3, 3, 2)),
+    "syllabic_rich": (CHOICE_FAMILIES["syllabic_rich"], (4, 4, 2)),
+    "syllabic_rich_short": (CHOICE_FAMILIES["syllabic_rich_short"], (4, 4, 2)),
+    "syllabic_homophones": ({**CHOICE_FAMILIES["syllabic"],
+                             "script": {**CHOICE_FAMILIES["syllabic"]["script"], "p_homophone": 0.3},
+                             "doc": "one sign per consonant-vowel syllable, but 30% of the syllables have two or "
+                                    "three interchangeable signs"}, (3, 3, 2)),
+    "logosyllabic_short": (CHOICE_FAMILIES["logosyllabic_short"], (2, 2, 2)),
+    "consonantal_rich_short": (CHOICE_FAMILIES["consonantal_rich_short"], (3, 2, 1)),
+    "alphabetic_short": (CHOICE_FAMILIES["alphabetic_short"], (2, 2, 1)),
+}
+RARE_SIZES = [500, 1000, 2000]
+
+
+def draw_rare_signs_v1() -> dict:
+    rng = random.Random("frozen-rare-signs-v1")
+    seeds = iter(range(HELD_OUT_SEED_BASE + 12000, HELD_OUT_SEED_BASE + 13000))
+    cases = []
+
+    def add(stage: str, family: str, fam: dict, size: int, name: str, expect: str, **extra) -> None:
+        s = next(seeds)
+        c = {"id": f"{stage}-{name}-t{size}", "stage": stage, "family": family, "tokens": size, "seed": s,
+             "expect": expect, "language": _checked_language(rng, fam, s), "script": _script(rng, fam),
+             "iters": fam["iters"], **extra}
+        c["id"] += f"-{sum(x['id'].startswith(c['id']) for x in cases)}"
+        if fam.get("words") == (1, 3):
+            c["settings"] = {"n_reference_texts": 6750}
+        cases.append(c)
+
+    for fname, (fam, n_seeds) in RARE_FAMILIES.items():
+        for size, n in zip(RARE_SIZES, n_seeds):
+            for _ in range(n):
+                add("read", fname, fam, size, fname, "complete")
+    for shape in ("syllabic", "syllabic_rich_short"):
+        for size in (1000, 2000):
+            for _ in range(2):
+                add("related", shape, RARE_FAMILIES[shape][0], size, shape, "complete",
+                    reference={"divergence": RELATED_DIVERGENCE})
+    for size, shape in ((500, "syllabic_rich"), (1000, "syllabic_rich_short"), (2000, "syllabic_homophones")):
+        fam = RARE_FAMILIES[shape][0]
+        for name, field in [(c, {"control": c}) for c in CONTROLS.values()] + [
+                ("unrelated", {"reference": {"unrelated": True}})]:
+            add("controls", "wrong_language" if name == "unrelated" else f"control_{name}", fam, size, name,
+                "no_claims", **field)
+    return {
+        "name": "rare-signs-v1",
+        "frozen_on": "2026-12-22",
+        "purpose": "From corpora of 500 to 2,000 sign tokens, with the spelling withheld, how many of the sound "
+                   "signs seen only once or twice are read right, and are the claims made for them right; and do "
+                   "controls of the same sizes stay unread?",
+        "families": {k: v[0]["doc"] for k, v in RARE_FAMILIES.items()},
+        "defaults": {"n_reference_texts": 3000, "restarts": 6, "null_runs": 19, "decoy_runs": 19,
+                     "infer_orthography": True},
+        "reference_note": "families with texts of one to three words get 6,750 reference texts (about 13,500 "
+                          "words), the others 3,000 texts (case field settings); stage 'related' gives the solver "
+                          "a close relative of the language instead of the language itself",
+        "stop_rule": None,
+        "main_measure": "share of sound signs with one or two tokens in dev and val that are read right, pooled "
+                        "over all cases of stage 'read' (signs of a run that chose no spelling count as wrong); "
+                        "signs are counted only if they occur in dev, since only those get a value",
+        "success": "the main measure rises, claimed signs stay at least 95% right overall and among those rare "
+                   "signs, no family passes fewer cases, and no control claims a sign that it did not claim before",
+        "pass_rules": {
+            "complete": "verdict is consistent, at least one sign is claimed, at least 80% of sound signs are read "
+                        "right (readings expanded through each side's sound changes; over-merging counts as "
+                        "wrong), and claimed signs are at least 95% right",
+            "no_claims": "no sign value is claimed and the verdict is not consistent",
+        },
+        "reported": {
+            "kind": "for every reading case run: the kind of spelling chosen against the true kind",
+            "by_count": "sound signs read right and claimed, by their number of tokens in dev and val",
+            "read": "for every reading case run: whether it passes the rule 'read' of the earlier sets, which "
+                    "also accepts a partial verdict",
+        },
+        "cases": cases,
+    }
+
+
 DRAWERS = {"text-requirements-v1": draw_text_requirements_v1, "short-undivided-v1": draw_short_undivided_v1,
-           "spelling-choice-v1": draw_spelling_choice_v1, "small-corpora-v1": draw_small_corpora_v1}
+           "spelling-choice-v1": draw_spelling_choice_v1, "small-corpora-v1": draw_small_corpora_v1,
+           "rare-signs-v1": draw_rare_signs_v1}
 
 # ---------------------------------------------------------------------------
 # running cases
@@ -487,6 +579,8 @@ def run_read_case(args: tuple[dict, dict, str]) -> dict:
             p_null=s["null"].get("p_value"), p_decoy=s["decoys"].get("p_value"),
             minutes=r["elapsed_seconds"] / 60)
         ws = m.get("word_signs")  # since 0.11 (reported only; the frozen pass rule is unchanged)
+        if m.get("by_count"):  # since 0.15 (reported; the main measure of rare-signs-v1)
+            row["by_count"] = m["by_count"]
         if ws is not None:
             row.update(word_signs=ws, word_signs_claimed_with_sound=ws["word_signs_claimed_with_sound"],
                        sound_signs_claimed_as_word_sign=ws["sound_signs_claimed_as_word_sign"])
@@ -539,7 +633,7 @@ def run(spec: dict, out: Path, workers: int, stages: list[str]) -> None:
         def advance(k) -> None:
             """Submit the next size of group k, skipping sizes already done; apply the stop rule."""
             while pos[k] < len(sizes[k]):
-                if k[0] != "controls" and streak[k] >= 2:
+                if spec.get("stop_rule") and k[0] != "controls" and streak[k] >= 2:
                     for size in sizes[k][pos[k]:]:
                         for c in groups[k][size]:
                             if c["id"] not in done:
@@ -673,6 +767,23 @@ def report(spec: dict, out: Path) -> str:
             lines.append(f"| {fam} | {len(g)} | {sum(r['passed'] for r in g)} | {sum(r['passed_read'] for r in g)} | "
                          f"{n('consistent')} | {n('partial')} | {n('inconclusive')} | "
                          f"{sum(r.get('claimed', 0) for r in g)} ({right}) |")
+        lines.append("")
+    bc = [r for r in rows if r.get("by_count")]
+    if bc:
+        lines += ["### Sound signs by how often they are seen", "",
+                  "Tokens in dev and val; signs of all runs together. Cell: signs read right / signs; in brackets, "
+                  "claimed signs that are right / claimed signs.", ""]
+        bins = list(bc[0]["by_count"])
+        lines += ["| stage | family | " + " | ".join(f"{b} tokens" for b in bins) + " |", "|---|---|" + "---|" * len(bins)]
+        for st in ("read", "related"):
+            sr = [r for r in bc if r["stage"] == st]
+            for fam in [*dict.fromkeys(r["family"] for r in sr), *(["**all**"] if sr else [])]:
+                g = [r["by_count"] for r in sr if fam in (r["family"], "**all**")]
+                cells = []
+                for b in bins:
+                    n, ok, cl, cok = (sum(x[b][k] for x in g) for k in ("signs", "right", "claimed", "claimed_right"))
+                    cells.append(f"{ok}/{n}" + (f" = {ok / n:.0%}" if n else "") + f" ({cok}/{cl})")
+                lines.append(f"| {st} | {fam} | " + " | ".join(cells) + " |")
         lines.append("")
     kr = [r for r in rows if r["stage"] in ("read", "related") and not r.get("not_run") and r.get("true_spelling")]
     if kr and spec.get("reported", {}).get("kind"):
