@@ -26,5 +26,9 @@
  "small-corpora-v1": {
   "sha256": "fb45b4e696c5256b27cb9c871b9c9485da98fcfad708bdb3ac5870d2ac90c0f4",
   "file": "small-corpora-v1.json"
+ },
+ "rare-signs-v1": {
+  "sha256": "54b1f5baca6fadc68aafec72ca68716153e94d23007d4f540892561dc7265f81",
+  "file": "rare-signs-v1.json"
  }
 }

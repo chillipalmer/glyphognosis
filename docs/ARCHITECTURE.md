@@ -391,6 +391,45 @@ return, a sign is claimed only if at least 80% of the equally good restarts
 give it the same value (`claim_stability`), besides its margin: margins look
 at changes of one or two signs, while restarts also find larger ones.
 
+### Reading rare signs with whole words (0.15)
+
+The search scores a key with a trigram model of units, so a sign is judged by
+two neighbours on each side. In small corpora the key it finds scores as well
+as the true key, yet signs seen once or twice are often wrong: more search
+cannot help, the model has to use more of the evidence. Since 0.15
+(`rare_signs`, module `decipher/word_model.py`) every sign is read once more
+after the verdict, with three additions:
+
+- **Words.** A stretch of sound units is a sequence of words: words of the
+  reference in proportion to their frequency, or new words drawn from the
+  trigram model. Without word dividers all ways to cut the text are summed.
+  The rate of new words is fitted on the cipher, so a reference whose
+  vocabulary does not match counts for less.
+- **Signs sharing a value.** The share of each of a unit's signs, the rate of
+  units with several signs and the rate of word-signs are integrated out under
+  uniform priors. One sign per unit is therefore not assumed; it is what the
+  model expects when the frequent signs look like that.
+- **Averaging over keys.** Six chains of Gibbs sampling draw keys at
+  temperature 1, after a hot burn-in in which runs of neighbouring signs are
+  also redrawn together. A sign gets the value it has most often.
+
+The verdict does not change: spelling choice, null, decoy and reading tests
+still use the key fitted on dev and scored on val (`search_key` in the
+output). Because the tests are over by then, the new reading may use dev and
+val together. If the verdict is *consistent*, a value is claimed when at least
+99% of the samples of all chains agree on it (`claim_probability`), or when it
+was claimed by its held-out margin as before and at least 90% agree. A sign
+that val does not contain has no margin, so before 0.15 it could never be
+claimed. Agreement is asked of every chain, also of those left out of the
+reading for scoring worse: a chain can settle on a wrong word whose signs
+stand nowhere else and be sure of all of them. If the fitted rate of new words
+is above one half (`claim_max_new_words`), the reference does not have the
+cipher's vocabulary, and only the margins support claims. On development cases
+with a close relative as reference this kept claims as often right as before
+(96%); without it, 95%.
+
+Nothing is set per script. `rare_signs: false` gives the reading before 0.15.
+
 ## Hypothesis schema
 
 `hypotheses.model.Hypothesis` records script type, direction, language, sign
