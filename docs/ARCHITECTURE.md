@@ -560,6 +560,9 @@ any of the reference's words survive in the cipher's language, a right
 reading is still refused. In development that happened to readings that were
 up to 96% right, all with 85% or more new words.
 
+On its held-out set this halved the wrong claims but gave no more complete
+readings; see "Trusting a reading through a related language" in BENCHMARKS.md.
+
 ## Hypothesis schema
 
 `hypotheses.model.Hypothesis` records script type, direction, language, sign
