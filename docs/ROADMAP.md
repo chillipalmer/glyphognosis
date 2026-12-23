@@ -114,6 +114,14 @@ wrong claims come from choosing the wrong kind of spelling. Controls claim
 nothing. Open: spelling choice with a relative; sound changes that merge too
 many sounds.
 
+Status (0.17.0, frozen set `related-languages-v2`): the kind of spelling is
+chosen with the model of related languages, and sound changes are checked on
+the whole cipher. Complete readings through a relative 27 of 60, as with 0.16;
+claims 97.6% right (0.16: 98.0%); signs read right 74% (71%); wrong kind of
+spelling 2 of 60 (3). The goal of more complete readings was missed. Controls
+claim nothing. Open: the reading test does not use the model of related
+languages and refuses some good readings.
+
 ## M5. Unknown script type and spelling (blind levels 2 and 3)
 
 - Cipher-side likelihood that is comparable across script types and spelling conventions.

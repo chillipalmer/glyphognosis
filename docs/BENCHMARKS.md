@@ -38,6 +38,107 @@ language and the right script type.
    also be claimed on its probability under the word model (at least 99%; see
    "Signs seen once or twice").
 
+## Reading through a related language, second set (related-languages-v2): 0.16 and 0.17
+
+```bash
+python benchmarks/requirements.py run related-languages-v2 out/related --stages read related controls   # about 2.5 hours on 4 cores
+```
+
+Two changes, both prompted by the first set (next section): the kind of
+spelling is chosen by how probable it makes the whole text under the model of
+related languages, and a sound change must make the cipher as a whole more
+probable (see "Choosing the spelling with a relative in mind" in
+ARCHITECTURE.md). The new set (`benchmarks/frozen/related-languages-v2.json`,
+commit 7ad31ab) was drawn and registered before the decoder was changed, and
+run once before and once after (commit f426419). It has 60 cases with a
+relative, drawn as in the first set, 14 with the right language and 11
+controls; seeds 914000 and up.
+
+**No more readings are complete than before, so the change misses its goal.**
+The targets were fixed with the set:
+
+| target | 0.16 | 0.17 | met |
+|---|---|---|---|
+| fewer cases with the wrong kind of spelling | 3/60 | 2/60 | barely; within chance |
+| at least 97% of claims through a relative right | 1,318/1,345 (98.0%) | 1,329/1,361 (97.6%) | yes, and before too |
+| more complete readings through a relative | 27/60 | 27/60 | **no** |
+| no fewer complete readings with the right language | 12/14 | 12/14 | yes |
+| no control claims a sign | 11/11 | 11/11 | yes |
+
+Sound signs read right through a relative: 1,914 of 2,591 (74%), before 1,829
+(71%). Nearly all of the gain comes from the two syllabaries no longer taken
+for consonant-only scripts. With the right language all claims are right in
+both versions (645 and 644).
+
+### With a relative, before (0.16)
+
+Cell: seeds passing the *complete* rule; median share of sound signs read
+right; claimed signs (share right).
+
+| family | 1,000 | 2,000 | needs |
+|---|---|---|---|
+| descendant, syllabic | 1/2; 0.80; 90 (0.97) | 2/2; 0.95; 91 (0.98) | 2,000 |
+| descendant, syllabic_short | 2/2; 0.87; 85 (0.96) | 2/2; 0.88; 107 (0.98) | 1,000 |
+| descendant, syllabic_rich_short | 0/2; 0.72; 67 (1.00) | 2/2; 0.92; 152 (0.99) | 2,000 |
+| descendant, consonantal_rich_short | 2/2; 0.97; 33 (1.00) | 0/2; 0.87; 14 (0.86) | not reached |
+| descendant, alphabetic_short | 1/2; 0.97; 38 (0.97) | 2/2; 1.00; 37 (1.00) | 2,000 |
+| distant, syllabic | 0/2; 0.77; 0 (n/a) | 1/2; 0.69; 27 (0.96) | not reached |
+| distant, syllabic_short | 0/2; 0.63; 31 (0.97) | 1/2; 0.82; 107 (0.96) | not reached |
+| distant, syllabic_rich_short | 0/2; 0.54; 32 (0.97) | 0/2; 0.01; 0 (n/a) | not reached |
+| distant, consonantal_rich_short | 0/2; 0.45; 6 (1.00) | 1/2; 0.95; 38 (0.95) | not reached |
+| distant, alphabetic_short | 0/2; 1.00; 0 (n/a) | 2/2; 1.00; 31 (1.00) | 2,000 |
+| sister, syllabic | 0/2; 0.82; 0 (n/a) | 0/2; 0.89; 41 (0.98) | not reached |
+| sister, syllabic_short | 0/2; 0.00; 0 (n/a) | 1/2; 0.48; 58 (1.00) | not reached |
+| sister, syllabic_rich_short | 0/2; 0.61; 0 (n/a) | 2/2; 0.93; 145 (1.00) | 2,000 |
+| sister, consonantal_rich_short | 1/2; 0.94; 35 (0.94) | 2/2; 0.97; 36 (1.00) | 2,000 |
+| sister, alphabetic_short | 1/2; 0.88; 23 (1.00) | 1/2; 0.73; 21 (1.00) | not reached |
+
+### With a relative, after (0.17)
+
+| family | 1,000 | 2,000 | needs |
+|---|---|---|---|
+| descendant, syllabic | 1/2; 0.80; 90 (0.97) | 2/2; 0.95; 91 (0.98) | 2,000 |
+| descendant, syllabic_short | 2/2; 0.88; 84 (0.98) | 2/2; 0.89; 107 (0.98) | 1,000 |
+| descendant, syllabic_rich_short | 0/2; 0.71; 76 (0.97) | 2/2; 0.92; 152 (0.99) | 2,000 |
+| descendant, consonantal_rich_short | 2/2; 0.97; 33 (1.00) | 0/2; 0.87; 14 (0.86) | not reached |
+| descendant, alphabetic_short | 1/2; 0.97; 38 (0.97) | 2/2; 1.00; 37 (1.00) | 2,000 |
+| distant, syllabic | 0/2; 0.78; 0 (n/a) | 1/2; 0.48; 27 (0.96) | not reached |
+| distant, syllabic_short | 0/2; 0.70; 32 (0.97) | 1/2; 0.85; 114 (0.93) | not reached |
+| distant, syllabic_rich_short | 0/2; 0.55; 33 (0.97) | 0/2; 0.28; 0 (n/a) | not reached |
+| distant, consonantal_rich_short | 0/2; 0.42; 6 (1.00) | 1/2; 0.95; 38 (0.95) | not reached |
+| distant, alphabetic_short | 0/2; 1.00; 0 (n/a) | 2/2; 1.00; 31 (1.00) | 2,000 |
+| sister, syllabic | 0/2; 0.82; 0 (n/a) | 0/2; 0.89; 41 (0.98) | not reached |
+| sister, syllabic_short | 0/2; 0.15; 0 (n/a) | 1/2; 0.95; 58 (1.00) | not reached |
+| sister, syllabic_rich_short | 0/2; 0.59; 0 (n/a) | 2/2; 0.93; 144 (1.00) | 2,000 |
+| sister, consonantal_rich_short | 1/2; 0.94; 35 (0.94) | 2/2; 0.97; 36 (1.00) | 2,000 |
+| sister, alphabetic_short | 1/2; 0.88; 23 (1.00) | 1/2; 0.75; 21 (1.00) | not reached |
+
+### What the numbers say
+
+- **The first set was unlucky.** There, 0.16 made 76 wrong claims under the
+  wrong kind of spelling. Here the same version chose the wrong kind three
+  times and claimed nothing in any of them. This set therefore says little
+  about whether the new choice prevents wrong claims. The three cases that
+  change: two syllabaries are now recognised, one is newly taken for a
+  consonant-only script. A fourth moves from one kind of syllabary to the
+  other, the right one, with 54 of 61 claims right (before 51 of 54).
+- **On development cases the choice is clearly better.** Of 111 cases (seeds
+  310000 and up) 0.16 gets the kind of spelling wrong in 9, 0.17 in 2. Those
+  cases guided the design, so that figure is too kind.
+- **The check on sound changes makes little difference.** In 28 development
+  cases read through a relative, claims were 98.1% right with it, 97.7% without
+  it and 97.7% without any sound changes.
+- **What now stands in the way.** Of the 33 readings through a relative that are
+  not complete, 22 read fewer than 80% of the signs right. Seven others are at
+  least 86% right but claim nothing: five because the reading test finds too
+  little information in them, two because more than 80% of the words look new.
+  That test still uses the older model, which takes the reference for the
+  cipher's own language. The last four claim signs, but fewer than 95% of them
+  are right.
+
+This set is now spent. The next step, judged on a new one: let the reading test
+use the model of related languages too.
+
 ## Reading through a related language (related-languages-v1): 0.15 and 0.16
 
 ```bash

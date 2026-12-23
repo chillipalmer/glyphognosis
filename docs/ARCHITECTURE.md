@@ -484,6 +484,42 @@ for the two known causes.
 Nothing is set per script or language. `relative_new_words: 1.0` gives the
 reading of 0.15.
 
+### Choosing the spelling with a relative in mind (0.17)
+
+The kind of spelling (one sign per sound, consonants only, or syllables with
+closing consonants dropped or written) is chosen before any sign is read. Up to
+0.16 the held-out score of the first search decided it. With a relative as
+reference that score is misleading: every occurrence of a word that the
+relative has replaced counts against the right spelling, and consonants alone
+differ less between related languages than whole syllables do. So syllabaries
+were sometimes taken for consonant-only scripts, and then no sign can be right.
+
+Now each spelling is judged by how probable it makes the whole text under the
+model of related languages (`SpellingTrial` in `decipher/related.py`):
+
+- **Words are coined once**, as above, but a new word pays for its signs every
+  time it is drawn from the reference. Otherwise a reading that explains
+  nothing would get repeated words for free, and spellings could not be
+  compared.
+- **Unexplained signs cost something.** A spelling with 15 units for a script of
+  60 signs must say which of several signs stands in each place.
+- **Sound changes** are looked for under every spelling. A few regular changes
+  can make most words of a syllabary look new while its consonants still match.
+- **Close races get more search.** Spellings within 100 nats of the best one are
+  searched again from new starting points.
+
+The ranking only decides which spelling is tested first. The tests themselves
+(decoy languages, shuffled copies) are unchanged, and "none of these" is still
+a possible answer. The output lists the figures under
+`orthography_inference.evidence`. `spelling_choice: "held_out"` gives the
+choice of 0.16.
+
+Sound changes are also kept on a shorter lead (`check_sound_changes`). A
+change stays only if the cipher as a whole, read afresh with it, is more
+probable; the reading with changes is used only if it beats the reading
+without them; and a sound that has changed everywhere is gone and cannot change
+again, so one sound no longer turns into several others in turn.
+
 ## Hypothesis schema
 
 `hypotheses.model.Hypothesis` records script type, direction, language, sign
