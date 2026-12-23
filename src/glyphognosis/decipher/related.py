@@ -43,6 +43,7 @@ LEXICON_GRID = (10, 30, 100, 300, 1000, 3000, 10000, 1e6)  # weight of the refer
 START_LEXICON = 1000.0
 DOUBLE_ROW = 0.15  # prior odds of each further copy of a row or column of syllables
 MAX_COPIES = 3
+NAMING_COST = 10.0  # nats by which a sound change must raise the probability of the cipher as a whole
 EDGE_WORDS = 4  # from this many words with a sign at the same edge, the edge counts as productive
 SMALL = 1e-7  # below this, Gamma(b + n) / Gamma(b) is b Gamma(n)
 PLACES = ("everywhere", "first", "last", "between vowels", "before a consonant")
@@ -172,6 +173,39 @@ class LexiconSampler(KeySampler):
         s = sum(self.word_ll(tuple(int(key[i]) for i in p), c) for p, c in self.texts)
         s += math.lgamma(self.size) - math.lgamma(self.size + n)
         return s if self.dividers else s + (n - len(self.tokens)) * self.model.log_go
+
+    def evidence(self, key: np.ndarray) -> float:
+        """log P(cipher, key, division into words), comparable between spellings of the reference.
+
+        ``total_ll + log_prior`` charges for the choice of signs once per word, since a word keeps
+        its spelling. That is right within one spelling, but not between them: with a large ``size``
+        every occurrence is a new entry, and a reading that explains nothing (every sign its own
+        word-sign) would get its repeated words for free. Here a new entry pays for its signs each
+        time it is drawn, with each sign's share of its value estimated from the words. What the
+        shares cost to estimate is the difference between the two forms of the same terms.
+        """
+        size, tokens, _ = self._state(key)
+        value = key[: self.S]
+        share = np.log(self.count + 1) - np.log(tokens[value] + size[value])
+        in_words = -float(share @ self.count)
+        cost = 0.0
+        if self.W is not None:
+            g = (tokens[self.W] + 1) / (self.n_events + 2)
+            as_word_sign, as_sound = math.log(g), math.log1p(-g)
+        for p, c in self.texts:
+            v = tuple(int(key[i]) for i in p)
+            signs = float(sum(share[i] for i in p))
+            if self.W is not None:
+                k = v.count(self.W)
+                place = k * as_word_sign + (len(v) + 1 - k) * as_sound
+                in_words -= place
+                signs += place
+            cost += _coin_one(self.log_weight(v) + signs, c)
+        n = sum(c for _, c in self.texts)
+        cost += math.lgamma(self.size) - math.lgamma(self.size + n)
+        if not self.dividers:
+            cost += (n - len(self.tokens)) * self.model.log_go
+        return cost + in_words + self.log_prior(key)
 
     def set_words(self, words: Counter) -> None:
         """The words of the cipher (sign sequences) and their counts."""
@@ -429,7 +463,7 @@ class LexiconSampler(KeySampler):
         key, order = init.copy(), self.order[:]
         values = np.append(np.arange(self.U), self.W) if self.W is not None else np.arange(self.U)
         seen, support = np.zeros((self.S, self.solver.V)), np.zeros((self.S, self.solver.V))
-        total = 0.0
+        total, evidence = 0.0, []
         self.reset()
         for sweep in range(sweeps):
             temp = t_start ** max(0.0, 1.0 - sweep / max(1.0, 0.75 * burn_in))
@@ -455,7 +489,12 @@ class LexiconSampler(KeySampler):
                 self.forget()
             if sweep >= burn_in:
                 total += self.total_ll(key) + self.log_prior(key)
-        return Chain(total / max(1, sweeps - burn_in), key, seen, support, self.texts, self.size, self.rate)
+                if (sweep - burn_in) % 4 == 0:
+                    evidence.append(self.evidence(key))
+        q = seen / np.maximum(seen.sum(axis=1, keepdims=True), 1e-300)
+        spread = -float((q * np.log(np.maximum(q, 1e-300))).sum())  # many keys that read alike count together
+        return Chain(total / max(1, sweeps - burn_in), key, seen, support, self.texts, self.size, self.rate,
+                     float(np.mean(evidence)) + spread if evidence else -math.inf)
 
 
 @dataclass
@@ -467,6 +506,7 @@ class Chain:
     words: list[tuple[tuple[int, ...], int]]
     size: float
     rate: float
+    evidence: float = -math.inf  # see LexiconSampler.evidence
 
 
 # ---------------------------------------------------------------------------
@@ -543,7 +583,7 @@ class ReferenceWords:
 
 
 def find_sound_change(sampler: LexiconSampler, chain: Chain, ref: ReferenceWords,
-                      min_gain: float = 10.0) -> tuple[SoundChange, float] | None:
+                      min_gain: float = 10.0, once: bool = True) -> tuple[SoundChange, float] | None:
     """The regular change of the reference's words that raises the probability of the cipher's words most.
 
     The key and the words of ``chain`` are held fixed. A change must gain ``min_gain`` nats more than
@@ -570,7 +610,10 @@ def find_sound_change(sampler: LexiconSampler, chain: Chain, ref: ReferenceWords
             containing.setdefault(p, []).append(w)
     total, best = sum(ref.words.values()), (0.0, None)
     done = {c for c, _ in ref.changes}
-    options = [c for c in possible_changes(ref.words, ref.vowels) if c not in done]
+    # A sound that has changed everywhere is gone and cannot change again (since 0.17). Without this
+    # rule one sound became several others in turn, which makes unlike words alike.
+    gone = {c.source for c in done if c.place == "everywhere"} if once else set()
+    options = [c for c in possible_changes(ref.words, ref.vowels) if c not in done and c.source not in gone]
     for change in options:
         moved: dict[tuple[int, ...], float] = {}
         for w in containing[change.source]:
@@ -610,6 +653,78 @@ def _start_keys(solver: SubstitutionSolver, words: Collection[tuple[str | None, 
                                   t_end=params["t_end"], unit_freq=unit_freq)]
 
 
+def _checked_changes(sampler: LexiconSampler, best: Chain, reference: ReferenceWords,
+                     chain: Callable[[np.ndarray, int, int, float], Chain], max_changes: int) -> tuple[Chain, ReferenceWords]:
+    """Sound changes, one at a time, as long as each makes the cipher as a whole more probable.
+
+    ``find_sound_change`` reckons the gain of a change with the key held fixed, a key that may have
+    been bent to fit. Here the cipher is then read afresh with the change, and the change stays only
+    if the evidence rises by ``NAMING_COST``. Leaves the sampler with the words so changed.
+    """
+    index = sampler.model.lm.index
+    while len(reference.changes) < max_changes:
+        hit = find_sound_change(sampler, best, reference)
+        if hit is None:
+            break
+        trial = reference.with_change(*hit)
+        sampler.set_reference(trial.by_units(index))
+        after = chain(best.key, 30, 15, 1.5)
+        if after.evidence - best.evidence < NAMING_COST:
+            sampler.set_reference(reference.by_units(index))
+            break
+        reference, best = trial, after
+    return best, reference
+
+
+class SpellingTrial:
+    """How probable the cipher is if the script writes the reference's language, or a relative, in one way.
+
+    The evidence is that of the best chain, less ``NAMING_COST`` for every sound change that it needs.
+    ``search_more`` runs further chains from fresh searches, for spellings that come out close.
+    """
+
+    def __init__(self, solver: SubstitutionSolver, keys: Sequence[np.ndarray], units: Sequence[Sequence[str | None]],
+                 texts: Sequence[Sequence[Sequence[str]]], params: dict, reference: ReferenceWords, seed: int = 0):
+        self.solver, self.units, self.texts, self.params = solver, units, texts, params
+        self.reference, self.seed, self.n_chain = reference, seed, 0
+        self.model = WordModel(texts, solver.lm.units, params["use_dividers"], order=params["lm_order"])
+        self.sampler = LexiconSampler(solver, units, self.model, params["use_dividers"],
+                                      keys[0][: solver.S] == solver.W, reference.vowels)
+        self.best = max((self._chain(k, 30, 15, 2.0) for k in keys), key=lambda c: c.evidence)
+        self._look_for_changes()
+
+    def _chain(self, key: np.ndarray, sweeps: int, burn_in: int, t_start: float) -> Chain:
+        self.n_chain += 1
+        return self.sampler.sample(key, random.Random(f"{self.seed}-spelling-{self.n_chain}"), sweeps, burn_in, t_start)
+
+    def _look_for_changes(self) -> None:
+        end, changed = _checked_changes(self.sampler, self.best, self.reference, self._chain, 5)
+        self.changes = changed.changes
+        self.evidence = end.evidence - NAMING_COST * len(self.changes)
+        self.sampler.set_reference({w: math.exp(lp) for w, lp in self.model.words.items()})
+
+    def search_more(self, starts: int = 4) -> None:
+        distinct = {tuple(u) for u in self.units if any(x is not None for x in u)}
+        unit_freq, word_lm = _words_once(self.texts, self.solver.lm.units, self.params)
+        lm = word_lm if self.params["use_dividers"] else self.solver.lm
+        fresh = _start_keys(self.solver, distinct, lm, unit_freq, self.params, self.seed, starts)
+        best = max((self._chain(k, 50, 35, 4.0) for k in fresh), key=lambda c: c.evidence)
+        if best.evidence > self.best.evidence:
+            before, changes, self.best = self.evidence, self.changes, best
+            self._look_for_changes()
+            if self.evidence < before:
+                self.evidence, self.changes = before, changes
+
+
+def _words_once(texts: Sequence[Sequence[Sequence[str]]], units: Sequence[str], params: dict) -> tuple[Counter, NgramLM]:
+    """Unit frequencies of the reference, and a model of its words weighted by the logarithm of their
+    frequency: a middle way between words and tokens."""
+    word_count = Counter(tuple(w) for t in texts for w in t if w)
+    unit_freq = Counter(u for w, c in word_count.items() for u in w for _ in range(c))
+    return unit_freq, NgramLM([w for w, c in sorted(word_count.items()) for _ in range(1 + int(math.log2(c)))],
+                              order=params["lm_order"], vocab=units)
+
+
 def read_through_relative(solver: SubstitutionSolver, search_key: np.ndarray, units: Sequence[Sequence[str | None]],
                           texts: Sequence[Sequence[Sequence[str]]], params: dict, seed: int = 0,
                           reference: ReferenceWords | None = None, vowels: Collection[str] = (),
@@ -626,11 +741,7 @@ def read_through_relative(solver: SubstitutionSolver, search_key: np.ndarray, un
     dividers = params["use_dividers"]
     model = WordModel(texts, solver.lm.units, dividers, order=params["lm_order"])
     sampler = LexiconSampler(solver, units, model, dividers, search_key[: solver.S] == solver.W, vowels)
-    word_count = Counter(tuple(w) for t in texts for w in t if w)
-    unit_freq = Counter(u for w, c in word_count.items() for u in w for _ in range(c))
-    # words weighted by the logarithm of their frequency: a middle way between words and tokens
-    word_lm = NgramLM([w for w, c in sorted(word_count.items()) for _ in range(1 + int(math.log2(c)))],
-                      order=params["lm_order"], vocab=solver.lm.units)
+    unit_freq, word_lm = _words_once(texts, solver.lm.units, params)
     n_chain, chains = 0, []
 
     def chain(key: np.ndarray, sweeps: int, burn_in: int, t_start: float) -> Chain:
@@ -649,8 +760,12 @@ def read_through_relative(solver: SubstitutionSolver, search_key: np.ndarray, un
             pool = _start_keys(solver, words, word_lm, unit_freq, params, seed + r + 1, starts)
     best = chains[0]
     plain, changed = [c.key for c in chains[:keep]], reference
-    while changed is not None and len(changed.changes) < max_changes:
-        hit = find_sound_change(sampler, best, changed)
+    check = params.get("check_sound_changes", False)
+    if check and changed is not None:
+        best = chain(best.key, 30, 15, 1.5)
+        best, changed = _checked_changes(sampler, best, changed, chain, max_changes)
+    while not check and changed is not None and len(changed.changes) < max_changes:  # as in 0.16
+        hit = find_sound_change(sampler, best, changed, once=False)
         if hit is None:
             break
         changed = changed.with_change(*hit)
@@ -659,12 +774,14 @@ def read_through_relative(solver: SubstitutionSolver, search_key: np.ndarray, un
     changes = changed.changes if changed is not None else []
     final = []
     if changes:
+        sampler.set_reference(changed.by_units(model.lm.index))
         final = [chain(k, 60, 20, 2.0) for k in [best.key, *plain][: keep // 2]]
-        sampler.set_reference({w: math.exp(lp) for w, lp in model.words.items()})
-        plain = plain[: keep - len(final)]
-    unchanged = [chain(k, 60, 20, 2.0) for k in plain]
+    sampler.set_reference({w: math.exp(lp) for w, lp in model.words.items()})
+    unchanged = [chain(k, 60, 20, 2.0) for k in plain[: keep - len(final)]]
     # chains stuck in a worse region do not decide the reading, but they count in its probability
     group = final or unchanged
+    if check and final and max(c.evidence for c in final) - max(c.evidence for c in unchanged) < NAMING_COST:
+        group, changes = unchanged, []
     top = max(c.score for c in group)
     seen = sum(c.seen for c in group if top - c.score <= 10.0)
     final += unchanged
