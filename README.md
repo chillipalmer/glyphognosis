@@ -9,7 +9,7 @@ held-out evidence, and say plainly when the evidence is not enough.
 
 ## Status
 
-Version 0.17. What works today:
+Version 0.18. What works today:
 
 - **Corpus layer**: a universal inscription schema (nested segments, explicit
   reading orders, damaged/missing/uncertain signs, alternatives, spatial boxes,

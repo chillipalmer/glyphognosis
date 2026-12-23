@@ -520,6 +520,46 @@ probable; the reading with changes is used only if it beats the reading
 without them; and a sound that has changed everywhere is gone and cannot change
 again, so one sound no longer turns into several others in turn.
 
+### Trusting a reading through a relative (0.18)
+
+Before any sign is claimed the reading itself is tested. Up to 0.17 that test
+(`reading_adds_information`) took the reference for the cipher's own language.
+Every occurrence of a word that the relative has replaced counted against the
+reading, and only the validation part of the text was used, about a fifth. Readings
+that were entirely right were refused.
+
+When more than a quarter of the words look new, or when the older test finds
+too little, the reading is now judged by another question: **do the
+reference's words occur in text that the reading has not seen?**
+(`decipher/shared_words.py`)
+
+- **Every text is held out once.** The cipher is read four times from scratch, each
+  time without a quarter of its texts, and that quarter is then predicted. The
+  key found by the main search is not used, since it has seen those texts.
+- **Two predictions with the same key.** One says that a word not met before is
+  either one of the reference's words or a new word with its sound patterns.
+  The other knows the sound patterns only. A wrong key can group signs well and
+  give strings that sound right, but those are not the reference's words, so
+  it gains nothing from the first prediction.
+- **A word met before counts for neither**, so a frequent word that the relative
+  has replaced is no longer evidence against a right reading. The rate of new
+  words is averaged over, not fitted.
+- **The bound** is a ratio of one hundred to one, 4.6 nats over all held-out texts
+  (`min_shared_words_nats`).
+
+A reading that fails is *partial* and claims nothing, also if the older test
+would have let it pass. One that passes may claim signs even if more than 80%
+of the words are new, since the test has shown that the others are really
+there. All other tests come first and are unchanged: shuffled copies, decoy
+languages, agreement between restarts. If the older test accepts a reading and
+few words are new, nothing changes. The output lists the figures under
+`shared_words`; `shared_words_test: false` gives the verdict of 0.17.
+
+The test cannot see a reading that rests on sound patterns alone. If hardly
+any of the reference's words survive in the cipher's language, a right
+reading is still refused. In development that happened to readings that were
+up to 96% right, all with 85% or more new words.
+
 ## Hypothesis schema
 
 `hypotheses.model.Hypothesis` records script type, direction, language, sign

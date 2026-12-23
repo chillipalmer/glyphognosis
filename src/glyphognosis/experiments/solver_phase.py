@@ -7,6 +7,7 @@ Must not import ``glyphognosis.experiments.evaluator`` (enforced by tests).
 from __future__ import annotations
 
 import json
+import math
 import random
 from collections import Counter
 from pathlib import Path
@@ -18,6 +19,7 @@ from ..corpus.io import load_corpus
 from ..decipher.lm import NgramLM
 from ..decipher.substitution import CipherText, SubstitutionSolver, converged, sign_margins, stability, to_hypothesis
 from ..decipher.related import ReferenceWords, SpellingTrial, read_through_relative
+from ..decipher.shared_words import shared_words
 from ..decipher.word_model import WordModel, read_rare_signs
 from ..decipher.spelling_search import refine_spelling
 from ..spelling import Spelling, spell_texts
@@ -574,6 +576,15 @@ def run(solver_dir: Path, out_dir: Path) -> dict[str, Any]:
         decoy_vals = decoy_test(dev, val, ref, lm, params, seed, obs, phonemes=ph and ph["texts"],
                                 spelling=spelling, vowels=ph and ph["vowels"])["values"]
 
+    # Every sign read again with whole words of the reference (decipher.word_model, since 0.15). It gives
+    # the signs their final values further down; the share of words that the reference lacks is needed here.
+    rare = None
+    if params.get("rare_signs", False) and not (ortho_inference or {}).get("none_of_these"):
+        tol_nats = max(params.get("convergence_tolerance", 0.005) * main["events"], params.get("convergence_nats", 0.0))
+        starts_from = [k for k, sc in main["results"] if main["results"][0][1] - sc <= tol_nats]
+        rare = read_rare_signs(solver, starts_from, dev.units + val.units,
+                               WordModel(ref, lm.units, dividers, order=params["lm_order"]), seed=seed)
+
     null_arr = np.array(null_vals) if null_vals else np.array([np.nan])
     exceed = int((null_arr >= obs).sum())
     p_null = (exceed + 1) / (len(null_vals) + 1) if null_vals else float("nan")
@@ -588,6 +599,19 @@ def run(solver_dir: Path, out_dir: Path) -> dict[str, Any]:
     # stable the reading of its text is. Per-sign margins still guard every claim.
     dev_counts = solver.table_for(dev).sign_counts
     token_stab = float((main["stability"] * dev_counts).sum() / dev_counts.sum()) if dev_counts.sum() else 0.0
+    adds_little = bool(adds_info.get("applicable")) and (
+        adds_info["ci95"][0] <= 0 or float(np.mean(adds_info["weights"])) < min_w)
+    # Since 0.18: that test takes the reference for the cipher's own language, and it sees only val. If
+    # many of the cipher's words look new, or if it finds too little, the reading is judged instead by
+    # whether the reference's words occur in texts held out from it (decipher.shared_words).
+    shared, min_shared = None, params.get("min_shared_words_nats", math.log(100))
+    if (reading_test == "adds_information" and params.get("shared_words_test", False) and rare is not None
+            and p_null <= alpha and (language_test != "decoys" or p_decoy <= alpha)
+            and (adds_little or rare.new_word_rate > params.get("relative_new_words", float("inf")))):
+        ph_file = solver_dir / "reference_phonemes.json"
+        shared = shared_words(solver, dev.units + val.units, ref, params, seed=seed, vowels=frozenset(
+            json.loads(ph_file.read_text())["vowels"] if ph_file.exists() else ()))
+        shared = shared if shared.applicable else None
     if ortho_inference is not None and ortho_inference.get("none_of_these"):
         verdict = "inconclusive"
         reason = ("under none of the spelling conventions tried (" + ", ".join(ortho_inference["totals"])
@@ -611,8 +635,14 @@ def run(solver_dir: Path, out_dir: Path) -> dict[str, Any]:
                   "held-out text better than a model of the signs alone (95% interval of the advantage "
                   f"{vs_unknown['ci95'][0]:.3f} to {vs_unknown['ci95'][1]:.3f} nats per event): no evidence "
                   "that this is the right language")
-    elif reading_test == "adds_information" and adds_info.get("applicable") and (
-            adds_info["ci95"][0] <= 0 or float(np.mean(adds_info["weights"])) < min_w):
+    elif shared is not None and shared.nats < min_shared:
+        verdict = "partial"
+        reason = ("the reference language shares vocabulary with the cipher (it beats its decoys), but the "
+                  "reading does not show it: texts held out from the reading are not clearly more probable with "
+                  f"the reference's words than with its sound patterns alone ({shared.nats:.1f} nats, minimum "
+                  f"{min_shared:.1f}): the language may be related, but no sign value is supported")
+        reading_withdrawn = True
+    elif shared is None and reading_test == "adds_information" and adds_little:
         verdict = "partial"
         reason = ("the reference language shares vocabulary with the cipher (it beats its decoys), but the "
                   "reading adds little or no information to a model of the signs alone (95% interval of the "
@@ -657,16 +687,12 @@ def run(solver_dir: Path, out_dir: Path) -> dict[str, Any]:
         # looks only at changes of one or two signs, the restarts also find larger ones.
         stable = {s: main["stability"][i] >= params.get("claim_stability", 0.0) for i, s in enumerate(solver.signs)}
         under = sorted(s for s, m in margins.items() if m["margin"] < mthr or not stable[s])
-    # Since 0.15 the verdict above still rests on the key the search fitted on dev, tested on val.
-    # Once it stands, every sign is read again from all the text the solver has (dev and val),
-    # with whole words of the reference and averaged over keys (decipher.word_model).
-    rare, relative, probability = None, None, {}
+    # The verdict above rests on keys the search fitted without the texts it is tested on. Once it
+    # stands, the signs get their values from all the text the solver has (dev and val), read with
+    # whole words of the reference and averaged over keys (decipher.word_model, since 0.15).
+    relative, probability = None, {}
     search_key = solver.key_dict(main["best_key"])
-    if params.get("rare_signs", False) and not (ortho_inference or {}).get("none_of_these"):
-        tol_nats = max(tol_conv * main["events"], params.get("convergence_nats", 0.0))
-        starts_from = [k for k, sc in main["results"] if main["results"][0][1] - sc <= tol_nats]
-        rare = read_rare_signs(solver, starts_from, dev.units + val.units,
-                               WordModel(ref, lm.units, dividers, order=params["lm_order"]), seed=seed)
+    if rare is not None:
         reader = rare
         # Since 0.16: many words that the reference lacks mean that it is a relative of the cipher's
         # language, not the language itself. Then the signs are read by a model of such pairs.
@@ -691,7 +717,9 @@ def run(solver_dir: Path, out_dir: Path) -> dict[str, Any]:
             # The model of related languages (0.16) allows for such words, and its probability is
             # the only support there: the margin counts every occurrence of a replaced word.
             # It has its own limit: a reference that knows next to none of the words supports nothing.
-            trusted = (relative.new_word_rate <= params.get("relative_max_new_words", 0.8) if relative is not None
+            # Since 0.18 the test of shared words, if passed, shows that it knows enough of them.
+            trusted = (shared is not None or relative.new_word_rate <= params.get("relative_max_new_words", 0.8)
+                       if relative is not None
                        else rare.new_word_rate <= params.get("claim_max_new_words", 0.5))
             p_claim = params.get("claim_probability", 0.99) if trusted else float("inf")
             by_margin = set(final) - set(under) if relative is None else set()
@@ -721,6 +749,7 @@ def run(solver_dir: Path, out_dir: Path) -> dict[str, Any]:
                  "val_ll_per_event": null_vals, "p_value": p_null},
         "vs_unknown_language": vs_unknown,
         "reading_adds_information": adds_info,
+        "shared_words": None if shared is None else shared.to_dict(),
         "reading_test": reading_test,
         "orthography_inference": ortho_inference,
         "spelling": spelling.to_dict() if spelling is not None else None,
