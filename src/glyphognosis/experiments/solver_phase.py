@@ -17,7 +17,7 @@ import numpy as np
 from ..corpus.io import load_corpus
 from ..decipher.lm import NgramLM
 from ..decipher.substitution import CipherText, SubstitutionSolver, converged, sign_margins, stability, to_hypothesis
-from ..decipher.related import ReferenceWords, read_through_relative
+from ..decipher.related import ReferenceWords, SpellingTrial, read_through_relative
 from ..decipher.word_model import WordModel, read_rare_signs
 from ..decipher.spelling_search import refine_spelling
 from ..spelling import Spelling, spell_texts
@@ -381,7 +381,9 @@ def infer_orthography(solver_dir: Path, dev: CipherText, val: CipherText, params
     (letters, consonants only, or CV syllables with codas dropped or echoed),
     fits a key on dev, and scores val. The score is log P(cipher signs), which
     is a proper probability of the same held-out sign sequence under every
-    hypothesis, so totals are directly comparable. A paired bootstrap over
+    hypothesis, so totals are directly comparable. Since 0.17 the hypotheses are
+    ranked by ``SpellingTrial.evidence`` instead, which allows for a reference that is
+    only a relative of the cipher's language. A paired bootstrap over
     held-out units decides whether the best beats the runner-up; if not, the
     script type is reported as undetermined between them (the best is still
     used for the rest of the pipeline).
@@ -402,7 +404,26 @@ def infer_orthography(solver_dir: Path, dev: CipherText, val: CipherText, params
         scores = per_unit_scores(res["solver"], res["best_key"], val)
         rows.append({"hypothesis": hyp, "kind": kind, "ref": ref, "lm": lm, "unit_freq": unit_freq, "res": res,
                      "scores": scores, "total": float(scores.sum())})
-    rows.sort(key=lambda r: -r["total"])
+    # Since 0.17 the spellings are compared by how probable they make the whole text under the model of
+    # related languages (decipher.related). The held-out score counts every occurrence of a word that
+    # the reference lacks against the right spelling, and does not count how many more signs than
+    # units a spelling with few units leaves unexplained; with a relative as reference, a syllabary
+    # then often looked like a consonant-only script. The tests below are as before.
+    by_evidence = params.get("spelling_choice", "held_out") == "evidence"
+    if by_evidence:
+        words = Counter(tuple(w) for t in data["texts"] for w in t if w)
+        for r in rows:
+            sounds = ReferenceWords(words, lambda w, sp=Spelling.preset(r["hypothesis"]): sp.spell(w, is_vowel),
+                                    frozenset(vowels))
+            r["trial"] = SpellingTrial(r["res"]["solver"], [k for k, _ in r["res"]["results"][:4]],
+                                       dev.units + val.units, r["ref"], params, sounds, seed)
+        top = max(r["trial"].evidence for r in rows)
+        close = [r["trial"] for r in rows if top - r["trial"].evidence < params.get("close_spellings", 100.0)]
+        for t in close if len(close) > 1 else []:
+            t.search_more()
+        for r in rows:
+            r["evidence"] = r["trial"].evidence
+    rows.sort(key=lambda r: -r["evidence" if by_evidence else "total"])
     best, second = rows[0], rows[1]
     d = best["scores"] - second["scores"]
     rng = np.random.default_rng(seed)
@@ -417,6 +438,8 @@ def infer_orthography(solver_dir: Path, dev: CipherText, val: CipherText, params
         "margin_total_nats": float(d.sum()),
         "margin_ci95": [float(lo), float(hi)],
         "totals": {r["hypothesis"]: r["total"] for r in rows},
+        "evidence": {r["hypothesis"]: r["evidence"] for r in rows} if by_evidence else None,
+        "best_hypothesis": best["hypothesis"],
         "totals_best_kind": best["kind"],
         "definition": "held-out log P(cipher) under each spelling hypothesis, key fitted on dev; "
                       "paired bootstrap over held-out units for best minus runner-up",
@@ -473,7 +496,7 @@ def run(solver_dir: Path, out_dir: Path) -> dict[str, Any]:
         params = dict(params, orthography=ortho_inference["chosen"] or ortho_inference["totals_best_kind"])
         base = ortho_inference["chosen_hypothesis"]
         if base == "none":
-            base = max(ortho_inference["totals"], key=ortho_inference["totals"].get)
+            base = ortho_inference["best_hypothesis"]
         spelling = Spelling.preset(base)
         if params.get("spelling_search", False):
             # Refine within the general spelling family from every named convention, judged on dev

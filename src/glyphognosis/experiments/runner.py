@@ -73,6 +73,8 @@ class ExperimentConfig:
     # of the cipher's language, see decipher.related; 1.0 = 0.15 behaviour
     relative_max_new_words: float = 0.8  # 0.16: no claims through a relative when more words than this are new
     sound_changes: bool = True  # 0.16: with such a relative, also look for regular sound changes
+    spelling_choice: str = "evidence"  # 0.17: how the kind of spelling is chosen; "held_out" = 0.16 and earlier
+    check_sound_changes: bool = True  # 0.17: a sound change must make the cipher as a whole more probable
     matched_search: bool = True  # 0.13: null/decoy tests compare equal search budgets; see solver_phase.observed_score
     word_signs: bool = True  # since 0.11: a sign may be read as a word-sign (no sound value); False = 0.10 behaviour
     spelling_search: bool = False  # experimental (0.10): also search the spelling family; not safe yet, see BENCHMARKS.md
@@ -180,6 +182,7 @@ def run_experiment(cfg: ExperimentConfig, run_dir: str | Path) -> dict[str, Any]
         "claim_max_new_words": cfg.claim_max_new_words,
         "relative_new_words": cfg.relative_new_words, "sound_changes": cfg.sound_changes,
         "relative_max_new_words": cfg.relative_max_new_words,
+        "spelling_choice": cfg.spelling_choice, "check_sound_changes": cfg.check_sound_changes,
     }
     (solver_dir / "params.json").write_text(json.dumps(params, indent=1))
 

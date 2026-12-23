@@ -6,6 +6,7 @@
     python benchmarks/requirements.py draw small-corpora-v1              # complete readings from small corpora (0.14)
     python benchmarks/requirements.py draw rare-signs-v1                 # signs seen once or twice (0.15)
     python benchmarks/requirements.py draw related-languages-v1          # only a related language is known (0.16)
+    python benchmarks/requirements.py draw related-languages-v2          # the same, a new set (0.17)
     python benchmarks/frozen.py register text-requirements-v1            # record its SHA-256, then commit
     python benchmarks/requirements.py run text-requirements-v1 OUT [--workers 4] [--stages type read related controls]
     python benchmarks/requirements.py report text-requirements-v1 OUT    # tables from OUT/rows.jsonl
@@ -573,9 +574,67 @@ def draw_related_languages_v1() -> dict:
     }
 
 
+# Only a related language is known, second set (related-languages-v2, frozen 2026-12-22, before 0.17).
+# On related-languages-v1 most wrong claims came from syllabaries taken for consonant-only scripts
+# (4 of 36), and some from sound changes that merged several sounds into one. The relatives are
+# drawn as there. Since the choice of the spelling comes before everything else, the group with
+# the right language also has syllabaries with interchangeable signs and scripts with word-signs,
+# and there is an unrelated language for every shape.
+def draw_related_languages_v2() -> dict:
+    rng = random.Random("frozen-related-languages-v2")
+    seeds = iter(range(HELD_OUT_SEED_BASE + 14000, HELD_OUT_SEED_BASE + 15000))
+    cases = []
+
+    def add(stage: str, family: str, shape: str, size: int, name: str, expect: str, **extra) -> None:
+        s, fam = next(seeds), RARE_FAMILIES[shape][0]
+        c = {"id": f"{stage}-{name}-t{size}", "stage": stage, "family": family, "tokens": size, "seed": s,
+             "expect": expect, "language": _checked_language(rng, fam, s), "script": _script(rng, fam),
+             "iters": fam["iters"], **extra}
+        c["id"] += f"-{sum(x['id'].startswith(c['id']) for x in cases)}"
+        if fam.get("words") == (1, 3):
+            c["settings"] = {"n_reference_texts": 6750}
+        cases.append(c)
+
+    for kind, reference in RELATIVES.items():
+        for shape in RELATED_FAMILIES:
+            for size in (1000, 2000):
+                for _ in range(2):
+                    add("related", f"{kind}, {shape}", shape, size, f"{kind}-{shape}", "complete",
+                        reference=reference(rng))
+    for shape in (*RELATED_FAMILIES, "syllabic_homophones", "logosyllabic_short"):
+        for size in (1000, 2000):
+            add("read", shape, shape, size, shape, "complete")
+    for size, shape in ((1000, "syllabic_rich_short"), (2000, "syllabic")):
+        for c in CONTROLS.values():
+            add("controls", f"control_{c}", shape, size, c, "no_claims", control=c)
+    for k, shape in enumerate(RELATED_FAMILIES):
+        add("controls", "wrong_language", shape, (1000, 2000)[k % 2], f"unrelated-{shape}", "no_claims",
+            reference={"unrelated": True})
+    v1 = draw_related_languages_v1()
+    return {
+        "name": "related-languages-v2",
+        "frozen_on": "2026-12-22",
+        "purpose": v1["purpose"],
+        "families": {**v1["families"], **{k: RARE_FAMILIES[k][0]["doc"] for k in
+                                          ("syllabic_homophones", "logosyllabic_short")}},
+        "defaults": v1["defaults"],
+        "reference_note": v1["reference_note"],
+        "stop_rule": None,
+        "main_measure": "over the cases of stage 'related': wrong claims (claims that are not right, those of cases "
+                        "with the wrong kind of spelling included) and cases that pass the rule 'complete'",
+        "success": "fewer related cases get the wrong kind of spelling, at least 97% of the claims made through a "
+                   "relative are right, more related cases pass, no fewer cases with the right language pass, and "
+                   "no control claims a sign",
+        "pass_rules": v1["pass_rules"],
+        "reported": v1["reported"],
+        "cases": cases,
+    }
+
+
 DRAWERS = {"text-requirements-v1": draw_text_requirements_v1, "short-undivided-v1": draw_short_undivided_v1,
            "spelling-choice-v1": draw_spelling_choice_v1, "small-corpora-v1": draw_small_corpora_v1,
-           "rare-signs-v1": draw_rare_signs_v1, "related-languages-v1": draw_related_languages_v1}
+           "rare-signs-v1": draw_rare_signs_v1, "related-languages-v1": draw_related_languages_v1,
+           "related-languages-v2": draw_related_languages_v2}
 
 # ---------------------------------------------------------------------------
 # running cases
@@ -812,7 +871,7 @@ def report(spec: dict, out: Path) -> str:
         lines += ["", "*needs*: smallest size from which at least 9 of 10 corpora are named correctly at that "
                       "size and every larger one.", ""]
     for st, title in (("read", "Reading with the right language, spelling withheld"),
-                      ("related", "Reading with a related language, spelling withheld" if spec["name"] == "related-languages-v1"
+                      ("related", "Reading with a related language, spelling withheld" if spec["name"].startswith("related-languages")
                        else f"Reading with a close relative (divergence {RELATED_DIVERGENCE}), spelling withheld")):
         rr = by(st)
         if not rr:

@@ -34,5 +34,9 @@
  "related-languages-v1": {
   "sha256": "b03070c3f1d6bcd3cdfbf9e463dbac4e43be0df93bc30f85dc44fa9630f35b6c",
   "file": "related-languages-v1.json"
+ },
+ "related-languages-v2": {
+  "sha256": "92e843c9299000de4d92319365e8c239cc7e186a693b7860c597e4cb09b64851",
+  "file": "related-languages-v2.json"
  }
 }

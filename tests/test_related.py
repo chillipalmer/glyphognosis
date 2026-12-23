@@ -9,8 +9,8 @@ import numpy as np
 import pytest
 
 from glyphognosis.decipher.lm import NgramLM
-from glyphognosis.decipher.related import (Chain, LexiconSampler, ReferenceWords, SoundChange, find_sound_change,
-                                           possible_changes, read_through_relative)
+from glyphognosis.decipher.related import (Chain, LexiconSampler, ReferenceWords, SoundChange, SpellingTrial,
+                                           _checked_changes, find_sound_change, possible_changes, read_through_relative)
 from glyphognosis.decipher.substitution import SubstitutionSolver
 from glyphognosis.decipher.word_model import WordModel
 
@@ -164,6 +164,78 @@ def test_a_regular_change_is_found_and_none_invented(change, expected):
         assert math.isclose(sum(more.words.values()), sum(words.values()))
         again = find_sound_change(s, chain, more)
         assert again is None or again[0] != hit[0]
+
+
+def test_a_sound_that_is_gone_does_not_change_again():
+    """Every p of the reference is a t here. Once that is known, p may not become a third sound as well."""
+    ref, solver, _, s = setup(True, lambda w: w.replace("p", "t"), n=250)
+    key = solver.key_array({x: x.lower() for x in solver.signs})
+    s.divide(key, random.Random(0))
+    s.fit_lexicon(key)
+    reference = ReferenceWords(Counter(tuple("".join(w)) for t in ref for w in t), lambda w: spell("".join(w)),
+                               frozenset(VOWELS))
+    chain = Chain(0.0, key, None, None, s.texts, s.size, s.rate)
+    first = find_sound_change(s, chain, reference)
+    assert (first[0].source, first[0].target, first[0].place) == ("p", "t", "everywhere")
+    after = reference.with_change(*first)
+    for _ in range(3):
+        hit = find_sound_change(s, chain, after, min_gain=-1e9)
+        if hit is None:
+            break
+        assert hit[0].source != "p"
+        after = after.with_change(*hit)
+
+
+@pytest.mark.parametrize("rise,kept", [(5.0, 0), (50.0, 1)])
+def test_a_change_must_make_the_whole_cipher_more_probable(rise, kept):
+    ref, solver, _, s = setup(True, lambda w: w.replace("p", "t"), n=250)
+    key = solver.key_array({x: x.lower() for x in solver.signs})
+    s.divide(key, random.Random(0))
+    s.fit_lexicon(key)
+    reference = ReferenceWords(Counter(tuple("".join(w)) for t in ref for w in t), lambda w: spell("".join(w)),
+                               frozenset(VOWELS))
+    best = Chain(0.0, key, None, None, s.texts, s.size, s.rate, evidence=0.0)
+    after = Chain(0.0, key, None, None, s.texts, s.size, s.rate, evidence=rise)
+    _, changed = _checked_changes(s, best, reference, lambda *a: after, 1)
+    assert len(changed.changes) == kept
+    assert s.word.words.keys() == changed.by_units(s.model.lm.index).keys()  # the sampler has the words kept
+
+
+@pytest.mark.parametrize("dividers", [True, False])
+def test_evidence_is_the_probability_of_the_text_when_every_word_is_drawn_anew(dividers):
+    """With a very large ``size`` the lexicon says nothing: each word is paid for at every occurrence,
+    its signs included. A text of nothing but word-signs then costs the entropy of its signs."""
+    _, solver, cipher, s = setup(dividers)
+    key = np.full(solver.S + 1, solver.W)
+    s.divide(key, random.Random(0))
+    s.size, s.rate = 1e6, 1.0
+    s.forget()
+    counts = Counter(x for c in cipher for x in c)
+    n = sum(counts.values())
+    entropy = -sum(c * math.log(c / n) for c in counts.values())
+    assert s.evidence(key) < -0.8 * entropy
+
+
+@pytest.mark.parametrize("dividers", [True, False])
+def test_evidence_prefers_the_right_spelling_through_a_relative(dividers):
+    """A syllabary, a third of whose words the reference lacks, is not taken for a consonant-only script."""
+    new, old = lexicon(120, seed=9), lexicon()
+    swap = {w: new[i] for i, w in enumerate(old) if i % 3 == 0}
+    ref, solver, cipher, _ = setup(dividers, lambda w: swap.get(w, w), n=120)
+    params = {"use_dividers": dividers, "lm_order": 3, "iters": 20000, "t_start": 30.0, "t_end": 0.1}
+    sounds = Counter(tuple("".join(w)) for t in ref for w in t)
+    got = {}
+    for name, write in (("syllables", lambda w: spell("".join(w))), ("consonants", lambda w: list(w)[::2])):
+        texts = [[write("".join(w)) for w in t] for t in ref]
+        lm = NgramLM([w for t in texts for w in t] if dividers else [[u for w in t for u in w] for t in texts], order=3)
+        if not dividers:
+            lm.word_lm = NgramLM([w for t in texts for w in t], order=3, vocab=lm.units)
+        sol = SubstitutionSolver(lm, solver.signs, word_signs=True, moves="heat_bath", run_moves=True)
+        trial = SpellingTrial(sol, [sol.random_key(random.Random(0))], cipher, texts, params,
+                              ReferenceWords(sounds, write, frozenset(VOWELS)), seed=1)
+        trial.search_more(4)
+        got[name] = trial.evidence
+    assert got["syllables"] > got["consonants"] + 10
 
 
 @pytest.mark.parametrize("dividers", [True, False])
