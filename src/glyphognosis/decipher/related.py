@@ -186,7 +186,7 @@ class LexiconSampler(KeySampler):
         """
         size, tokens, _ = self._state(key)
         value = key[: self.S]
-        share = np.log(self.count + 1) - np.log(tokens[value] + size[value])
+        share = np.log(self.count + 1) - np.log(np.maximum(tokens[value] + size[value], 1.0))  # 1: a sign in no word
         in_words = -float(share @ self.count)
         cost = 0.0
         if self.W is not None:

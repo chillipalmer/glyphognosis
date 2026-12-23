@@ -7,6 +7,7 @@
     python benchmarks/requirements.py draw rare-signs-v1                 # signs seen once or twice (0.15)
     python benchmarks/requirements.py draw related-languages-v1          # only a related language is known (0.16)
     python benchmarks/requirements.py draw related-languages-v2          # the same, a new set (0.17)
+    python benchmarks/requirements.py draw related-languages-v3          # which of those readings to trust (0.18)
     python benchmarks/frozen.py register text-requirements-v1            # record its SHA-256, then commit
     python benchmarks/requirements.py run text-requirements-v1 OUT [--workers 4] [--stages type read related controls]
     python benchmarks/requirements.py report text-requirements-v1 OUT    # tables from OUT/rows.jsonl
@@ -631,10 +632,68 @@ def draw_related_languages_v2() -> dict:
     }
 
 
+# Which readings through a relative can be trusted (related-languages-v3, frozen 2026-12-23, before 0.18).
+# On related-languages-v2 five readings that were 90% to 100% right were refused by the reading test,
+# which takes the reference for the cipher's own language. Such cases are rare (5 of 60), so there are
+# more cases with a relative here. A test that accepts more must also be shown to refuse what it
+# should: every shape has an unrelated language at both sizes, and there are more signs without language.
+def draw_related_languages_v3() -> dict:
+    rng = random.Random("frozen-related-languages-v3")
+    seeds = iter(range(HELD_OUT_SEED_BASE + 15000, HELD_OUT_SEED_BASE + 16000))
+    cases = []
+
+    def add(stage: str, family: str, shape: str, size: int, name: str, expect: str, **extra) -> None:
+        s, fam = next(seeds), RARE_FAMILIES[shape][0]
+        c = {"id": f"{stage}-{name}-t{size}", "stage": stage, "family": family, "tokens": size, "seed": s,
+             "expect": expect, "language": _checked_language(rng, fam, s), "script": _script(rng, fam),
+             "iters": fam["iters"], **extra}
+        c["id"] += f"-{sum(x['id'].startswith(c['id']) for x in cases)}"
+        if fam.get("words") == (1, 3):
+            c["settings"] = {"n_reference_texts": 6750}
+        cases.append(c)
+
+    for kind, reference in RELATIVES.items():
+        for shape in RELATED_FAMILIES:
+            for size in (1000, 2000):
+                for _ in range(3):
+                    add("related", f"{kind}, {shape}", shape, size, f"{kind}-{shape}", "complete",
+                        reference=reference(rng))
+    for shape in (*RELATED_FAMILIES, "syllabic_homophones", "logosyllabic_short"):
+        for size in (1000, 2000):
+            add("read", shape, shape, size, shape, "complete")
+    for size, shape in ((1000, "syllabic_short"), (1000, "syllabic"), (2000, "syllabic_rich_short")):
+        for c in CONTROLS.values():
+            add("controls", f"control_{c}", shape, size, c, "no_claims", control=c)
+    for shape in RELATED_FAMILIES:
+        for size in (1000, 2000):
+            add("controls", "wrong_language", shape, size, f"unrelated-{shape}", "no_claims",
+                reference={"unrelated": True})
+    v2 = draw_related_languages_v2()
+    return {
+        "name": "related-languages-v3",
+        "frozen_on": "2026-12-23",
+        "purpose": "With the spelling withheld and only a related language known, does the verdict accept the "
+                   "readings that are right and refuse those that are not; and do controls and unrelated "
+                   "languages stay unread?",
+        "families": v2["families"],
+        "defaults": v2["defaults"],
+        "reference_note": v2["reference_note"],
+        "stop_rule": None,
+        "main_measure": "over the cases of stage 'related': cases that pass the rule 'complete', and cases with at "
+                        "least 80% of sound signs read right in which nothing is claimed",
+        "success": "more related cases pass, fewer readings that are at least 80% right end without a claim, at "
+                   "least 97% of the claims made through a relative are right, no fewer cases with the right "
+                   "language pass, and no control claims a sign",
+        "pass_rules": v2["pass_rules"],
+        "reported": v2["reported"],
+        "cases": cases,
+    }
+
+
 DRAWERS = {"text-requirements-v1": draw_text_requirements_v1, "short-undivided-v1": draw_short_undivided_v1,
            "spelling-choice-v1": draw_spelling_choice_v1, "small-corpora-v1": draw_small_corpora_v1,
            "rare-signs-v1": draw_rare_signs_v1, "related-languages-v1": draw_related_languages_v1,
-           "related-languages-v2": draw_related_languages_v2}
+           "related-languages-v2": draw_related_languages_v2, "related-languages-v3": draw_related_languages_v3}
 
 # ---------------------------------------------------------------------------
 # running cases
