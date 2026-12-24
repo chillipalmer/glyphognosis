@@ -8,6 +8,7 @@
     python benchmarks/requirements.py draw related-languages-v1          # only a related language is known (0.16)
     python benchmarks/requirements.py draw related-languages-v2          # the same, a new set (0.17)
     python benchmarks/requirements.py draw related-languages-v3          # which of those readings to trust (0.18)
+    python benchmarks/requirements.py draw related-languages-v4          # the same, a new set (0.19)
     python benchmarks/frozen.py register text-requirements-v1            # record its SHA-256, then commit
     python benchmarks/requirements.py run text-requirements-v1 OUT [--workers 4] [--stages type read related controls]
     python benchmarks/requirements.py report text-requirements-v1 OUT    # tables from OUT/rows.jsonl
@@ -637,9 +638,9 @@ def draw_related_languages_v2() -> dict:
 # which takes the reference for the cipher's own language. Such cases are rare (5 of 60), so there are
 # more cases with a relative here. A test that accepts more must also be shown to refuse what it
 # should: every shape has an unrelated language at both sizes, and there are more signs without language.
-def draw_related_languages_v3() -> dict:
-    rng = random.Random("frozen-related-languages-v3")
-    seeds = iter(range(HELD_OUT_SEED_BASE + 15000, HELD_OUT_SEED_BASE + 16000))
+def draw_related_languages_v3(name: str = "related-languages-v3", first_seed: int = HELD_OUT_SEED_BASE + 15000) -> dict:
+    rng = random.Random(f"frozen-{name}")
+    seeds = iter(range(first_seed, first_seed + 1000))
     cases = []
 
     def add(stage: str, family: str, shape: str, size: int, name: str, expect: str, **extra) -> None:
@@ -670,7 +671,7 @@ def draw_related_languages_v3() -> dict:
                 reference={"unrelated": True})
     v2 = draw_related_languages_v2()
     return {
-        "name": "related-languages-v3",
+        "name": name,
         "frozen_on": "2026-12-23",
         "purpose": "With the spelling withheld and only a related language known, does the verdict accept the "
                    "readings that are right and refuse those that are not; and do controls and unrelated "
@@ -690,10 +691,23 @@ def draw_related_languages_v3() -> dict:
     }
 
 
+# Accepting a reading when either of the two reading tests does (related-languages-v4, frozen 2026-12-24,
+# before 0.19). On related-languages-v3 the test of 0.18 made half as many wrong claims as the older one,
+# but refused about as many right readings as it newly accepted. The cases are drawn as there.
+def draw_related_languages_v4() -> dict:
+    d = draw_related_languages_v3("related-languages-v4", HELD_OUT_SEED_BASE + 16000)
+    d["frozen_on"] = "2026-12-24"
+    d["success"] = ("compared with 0.18, more related cases pass, fewer readings that are at least 80% right end "
+                    "without a claim, at least 97% of the claims made through a relative are right, no fewer cases "
+                    "with the right language pass, and no control claims a sign")
+    return d
+
+
 DRAWERS = {"text-requirements-v1": draw_text_requirements_v1, "short-undivided-v1": draw_short_undivided_v1,
            "spelling-choice-v1": draw_spelling_choice_v1, "small-corpora-v1": draw_small_corpora_v1,
            "rare-signs-v1": draw_rare_signs_v1, "related-languages-v1": draw_related_languages_v1,
-           "related-languages-v2": draw_related_languages_v2, "related-languages-v3": draw_related_languages_v3}
+           "related-languages-v2": draw_related_languages_v2, "related-languages-v3": draw_related_languages_v3,
+           "related-languages-v4": draw_related_languages_v4}
 
 # ---------------------------------------------------------------------------
 # running cases
