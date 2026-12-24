@@ -563,6 +563,28 @@ up to 96% right, all with 85% or more new words.
 On its held-out set this halved the wrong claims but gave no more complete
 readings; see "Trusting a reading through a related language" in BENCHMARKS.md.
 
+### Either reading test (0.19)
+
+The test of 0.18 makes fewer mistakes than the older one, but it refuses right
+readings in which few of the reference's words turn up. The older test accepts
+those, and wrong ones too. What tells them apart is how much of the reading is
+settled: in a right reading most signs have one value in nearly all sampled keys,
+while in the wrong ones that pass the older test most signs stay open.
+
+- **A reading through a relative is trusted if the test of shared words passes, or if
+  the older test passes and at least 70% of the signs are settled**
+  (`min_settled_signs`: the share of signs with a value of probability 0.99 or
+  more). All other tests are unchanged and come first.
+- **Every claim through a relative needs a probability of 0.9999**
+  (`relative_claim_probability`), not 0.99. The model of related languages leaves
+  out some of the ways in which such languages differ, so it is too sure of
+  itself: of the claims at 0.99 about 3% were wrong, not 1% or fewer.
+
+Both figures were chosen on cases already used up: the 123 of
+related-languages-v3 and 55 others. The output lists `settled_signs` and
+`rests_on_older_test`. `either_reading_test: false` with
+`relative_claim_probability: 0.99` gives the verdict and claims of 0.18.
+
 ## Hypothesis schema
 
 `hypotheses.model.Hypothesis` records script type, direction, language, sign
