@@ -32,14 +32,111 @@ language and the right script type.
    reading had to beat that model head to head, which a right reading stops
    doing on large real corpora (see "Reading test and search budget"). Since
    0.18, when many of the cipher's words look new or this test finds too little,
-   another one decides: do the reference's words occur in text held out from the
-   reading?
+   another one is run: do the reference's words occur in text held out from the
+   reading? Since 0.19 passing either test is enough, but the older one only if at
+   least 70% of the signs are settled.
 4. **Search and margins:** at least two restarts must agree on the best
    reading (since 0.8.0, up to three times the restarts are run before giving
    up); each sign is claimed only if its value beats every alternative by
    3 nats on held-out text. Since 0.15, once all tests have passed, a value may
    also be claimed on its probability under the word model (at least 99%; see
    "Signs seen once or twice").
+
+## Accepting a reading if either test passes (related-languages-v4): 0.18 and 0.19
+
+```bash
+python benchmarks/requirements.py run related-languages-v4 out/related --stages read related controls   # about 8 hours on 2 cores
+```
+
+Two changes: a reading through a relative is trusted if the test of shared words
+passes, or if the older reading test passes and at least 70% of the signs are
+settled; and every claim made through the model of related languages needs a
+probability of 0.9999 (see "Either reading test" in ARCHITECTURE.md). The set
+(`benchmarks/frozen/related-languages-v4.json`, commit c0dc511) was drawn and
+registered before the decoder was changed, and run once before and once after
+(commit 070ce95). It has 90 cases with a relative, 14 with the right language and
+19 controls; seeds 916000 and up. The signs are read alike in all 123 cases by both
+versions; only what is trusted and claimed differs.
+
+**More readings are complete and fewer right ones stay silent. The target for
+claims is missed by a little, because of one case.**
+
+| target | 0.18 | 0.19 | met |
+|---|---|---|---|
+| more complete readings through a relative | 37/90 | 45/90 | yes |
+| fewer readings at least 80% right that claim nothing | 9/49 | 3/49 | yes |
+| at least 97% of claims through a relative right | 1,427/1,484 (96.2%) | 1,690/1,744 (96.9%) | **no** |
+| no fewer complete readings with the right language | 13/14 | 14/14 | yes |
+| no control claims a sign | 19/19 | 19/19 | yes |
+
+### With a relative, before (0.18)
+
+Cell: seeds passing the *complete* rule; median share of sound signs read
+right; claimed signs (share right).
+
+| family | 1,000 | 2,000 | needs |
+|---|---|---|---|
+| descendant, syllabic | 1/3; 0.86; 40 (1.00) | 0/3; 0.94; 29 (0.86) | not reached |
+| descendant, syllabic_short | 1/3; 0.17; 57 (0.98) | 2/3; 0.90; 102 (0.98) | not reached |
+| descendant, syllabic_rich_short | 0/3; 0.09; 33 (0.97) | 2/3; 0.93; 200 (0.97) | not reached |
+| descendant, consonantal_rich_short | 2/3; 1.00; 39 (1.00) | 2/3; 1.00; 33 (1.00) | not reached |
+| descendant, alphabetic_short | 3/3; 0.95; 58 (0.98) | 3/3; 1.00; 48 (1.00) | 1,000 |
+| distant, syllabic | 1/3; 0.80; 109 (0.96) | 0/3; 0.74; 0 (n/a) | not reached |
+| distant, syllabic_short | 0/3; 0.55; 47 (0.94) | 0/3; 0.50; 34 (0.94) | not reached |
+| distant, syllabic_rich_short | 0/3; 0.62; 46 (0.98) | 2/3; 0.82; 132 (0.99) | not reached |
+| distant, consonantal_rich_short | 1/3; 0.60; 19 (1.00) | 2/3; 1.00; 34 (1.00) | not reached |
+| distant, alphabetic_short | 2/3; 1.00; 36 (1.00) | 2/3; 0.95; 39 (0.97) | not reached |
+| sister, syllabic | 1/3; 0.93; 48 (1.00) | 1/3; 0.68; 73 (1.00) | not reached |
+| sister, syllabic_short | 0/3; 0.50; 45 (0.38) | 1/3; 0.73; 25 (1.00) | not reached |
+| sister, syllabic_rich_short | 0/3; 0.80; 0 (n/a) | 0/3; 0.72; 0 (n/a) | not reached |
+| sister, consonantal_rich_short | 2/3; 1.00; 53 (0.96) | 2/3; 1.00; 36 (1.00) | not reached |
+| sister, alphabetic_short | 2/3; 1.00; 36 (1.00) | 2/3; 1.00; 33 (1.00) | not reached |
+
+### With a relative, after (0.19)
+
+| family | 1,000 | 2,000 | needs |
+|---|---|---|---|
+| descendant, syllabic | 2/3; 0.86; 87 (1.00) | 2/3; 0.94; 103 (0.96) | not reached |
+| descendant, syllabic_short | 1/3; 0.17; 57 (0.98) | 2/3; 0.90; 95 (1.00) | not reached |
+| descendant, syllabic_rich_short | 0/3; 0.09; 30 (1.00) | 2/3; 0.93; 189 (0.97) | not reached |
+| descendant, consonantal_rich_short | 2/3; 1.00; 39 (1.00) | 2/3; 1.00; 33 (1.00) | not reached |
+| descendant, alphabetic_short | 3/3; 0.95; 58 (0.98) | 3/3; 1.00; 48 (1.00) | 1,000 |
+| distant, syllabic | 1/3; 0.80; 101 (0.97) | 0/3; 0.74; 0 (n/a) | not reached |
+| distant, syllabic_short | 1/3; 0.55; 43 (0.95) | 1/3; 0.50; 32 (0.97) | not reached |
+| distant, syllabic_rich_short | 0/3; 0.62; 43 (1.00) | 2/3; 0.82; 128 (0.99) | not reached |
+| distant, consonantal_rich_short | 1/3; 0.60; 19 (1.00) | 2/3; 1.00; 34 (1.00) | not reached |
+| distant, alphabetic_short | 2/3; 1.00; 36 (1.00) | 2/3; 0.95; 39 (0.97) | not reached |
+| sister, syllabic | 2/3; 0.93; 73 (1.00) | 1/3; 0.68; 71 (1.00) | not reached |
+| sister, syllabic_short | 0/3; 0.50; 42 (0.36) | 1/3; 0.73; 66 (0.95) | not reached |
+| sister, syllabic_rich_short | 0/3; 0.80; 0 (n/a) | 1/3; 0.72; 106 (0.97) | not reached |
+| sister, consonantal_rich_short | 2/3; 1.00; 53 (0.96) | 3/3; 1.00; 50 (1.00) | 2,000 |
+| sister, alphabetic_short | 2/3; 1.00; 36 (1.00) | 2/3; 1.00; 33 (1.00) | not reached |
+
+### What the numbers say
+
+- **Eight readings are newly accepted, and none is lost.** Six of the eight are
+  complete. The other two are 72% and 73% right, with 94% and 93% of their claims
+  right. Together the eight make 319 claims, 313 of them right.
+- **The higher probability costs little.** In the 49 cases that claimed signs before,
+  the claims go from 1,484 to 1,425 and the wrong ones from 57 to 48. Two of these
+  cases become complete.
+- **Half of the wrong claims come from one case that the change does not reach.** In
+  one syllabary (sister language, 1,000 tokens) the wrong kind of spelling is chosen,
+  one without vowels, and all 27 claims are wrong. Under that spelling most of its words
+  look like words of the reference and the older test passes, so it is not handled as
+  a reading through a relative: neither the test of shared words nor the higher
+  probability is applied. Both versions make the same 27 claims. Without this case
+  98.4% of the claims are right, but it belongs to the set, and the target is missed.
+- **Three right readings still claim nothing.** In one no kind of spelling was found
+  to fit, in one fewer than two restarts agreed, and one failed the test of shared
+  words.
+- **Most of what is not complete is not read.** In 41 of the 90 cases fewer than 80%
+  of the sound signs are right. In 8 the wrong kind of spelling or none was chosen.
+- **The figures used to choose the rule were a little too kind:** 47 of 90 and 97.8% of
+  claims right on the cases of related-languages-v3.
+
+Both runs were interrupted once and resumed; the cases then in progress were started
+again. This set is now spent.
 
 ## Trusting a reading through a related language (related-languages-v3): 0.17 and 0.18
 
@@ -1971,6 +2068,11 @@ right), not the convention choice.
 
 ## Changes and why
 
+- **0.19.0: a reading through a relative is trusted if either reading test
+  passes.** The test of 0.18 refused right readings that the older one accepted. The
+  older test now counts only if most signs are settled, and claims need a higher
+  probability. More complete readings on the held-out set (37 to 45 of 90) and
+  slightly fewer wrong claims, just short of the target.
 - **0.18.0: a reading through a relative is trusted if the reference's words occur
   in held-out text.** The older test took the reference for the cipher's own
   language. Half as many wrong claims on the held-out set, but no more complete
@@ -2018,10 +2120,10 @@ right), not the convention choice.
 
 ## Known limitations (open work)
 
-1. **Relatives are read less than half of the time.** With only a relative known,
-   38 of 90 held-out cases are read completely (0.18). Most of the others read too
-   few signs right. The verdict also still refuses 13 of 57 readings that are at
-   least 80% right, mostly because few of the reference's words occur in them.
+1. **Relatives are read half of the time.** With only a relative known, 45 of 90
+   held-out cases are read completely (0.19). Most of the others read too few signs
+   right. A wrong kind of spelling can still pass every test when the cipher's words
+   then look like the reference's: one such case made half of all wrong claims.
 2. **Rare signs in small corpora.** Since 0.15 signs seen once or twice are
    read right in 82% of cases (0.14: 66%) and about half of them are claimed.
    At 500 tokens it is 73%; many of the rest stand in a single short word that

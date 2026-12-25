@@ -122,6 +122,17 @@ spelling 2 of 60 (3). The goal of more complete readings was missed. Controls
 claim nothing. Open: the reading test does not use the model of related
 languages and refuses some good readings.
 
+Status (0.18.0, frozen set `related-languages-v3`): a reading through a relative
+has to put the reference's words into held-out text. Claims 97.5% right (0.17:
+96.0%), but complete readings stay at 38 of 90, because about as many right
+readings are newly refused as newly accepted. Controls claim nothing.
+
+Status (0.19.0, frozen set `related-languages-v4`): either reading test is enough,
+the older one only if most signs are settled, and claims need a higher probability.
+Complete readings 45 of 90 (0.18: 37), right readings without a claim 3 of 49 (9),
+claims 96.9% right (96.2%; target 97%, missed). Controls claim nothing. Open: a wrong
+kind of spelling that passes every test; readings with too few signs right.
+
 ## M5. Unknown script type and spelling (blind levels 2 and 3)
 
 - Cipher-side likelihood that is comparable across script types and spelling conventions.

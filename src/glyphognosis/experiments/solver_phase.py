@@ -585,6 +585,20 @@ def run(solver_dir: Path, out_dir: Path) -> dict[str, Any]:
         rare = read_rare_signs(solver, starts_from, dev.units + val.units,
                                WordModel(ref, lm.units, dividers, order=params["lm_order"]), seed=seed)
 
+    # Since 0.16: many words that the reference lacks mean that it is a relative of the cipher's
+    # language, not the language itself. Then the signs are read by a model of such pairs.
+    relative = None
+    if rare is not None and rare.new_word_rate > params.get("relative_new_words", float("inf")):
+        ph_file = solver_dir / "reference_phonemes.json"
+        ph = json.loads(ph_file.read_text()) if ph_file.exists() else None
+        vowels = frozenset(ph["vowels"]) if ph else frozenset()
+        words = None
+        if ph and params.get("sound_changes", False):
+            words = ReferenceWords(Counter(tuple(w) for t in ph["texts"] for w in t if w),
+                                   lambda w: spelling.spell(w, vowels.__contains__), vowels)
+        relative = read_through_relative(solver, main["best_key"], dev.units + val.units, ref, params, seed=seed,
+                                         reference=words, vowels=vowels)
+
     null_arr = np.array(null_vals) if null_vals else np.array([np.nan])
     exceed = int((null_arr >= obs).sum())
     p_null = (exceed + 1) / (len(null_vals) + 1) if null_vals else float("nan")
@@ -612,6 +626,13 @@ def run(solver_dir: Path, out_dir: Path) -> dict[str, Any]:
         shared = shared_words(solver, dev.units + val.units, ref, params, seed=seed, vowels=frozenset(
             json.loads(ph_file.read_text())["vowels"] if ph_file.exists() else ()))
         shared = shared if shared.applicable else None
+    # Since 0.19 a reading may also rest on the older test alone, if it is settled: most signs must have one
+    # value in nearly all sampled keys. Wrong readings that pass the older test leave most signs open.
+    p_sure = params.get("claim_probability", 0.99)
+    settled = float((relative.probability >= p_sure).mean()) if relative is not None else 0.0
+    rests_on_older_test = (params.get("either_reading_test", False) and shared is not None and shared.nats < min_shared
+                           and bool(adds_info.get("applicable")) and not adds_little
+                           and settled >= params.get("min_settled_signs", 0.7))
     if ortho_inference is not None and ortho_inference.get("none_of_these"):
         verdict = "inconclusive"
         reason = ("under none of the spelling conventions tried (" + ", ".join(ortho_inference["totals"])
@@ -635,7 +656,7 @@ def run(solver_dir: Path, out_dir: Path) -> dict[str, Any]:
                   "held-out text better than a model of the signs alone (95% interval of the advantage "
                   f"{vs_unknown['ci95'][0]:.3f} to {vs_unknown['ci95'][1]:.3f} nats per event): no evidence "
                   "that this is the right language")
-    elif shared is not None and shared.nats < min_shared:
+    elif shared is not None and shared.nats < min_shared and not rests_on_older_test:
         verdict = "partial"
         reason = ("the reference language shares vocabulary with the cipher (it beats its decoys), but the "
                   "reading does not show it: texts held out from the reading are not clearly more probable with "
@@ -690,22 +711,10 @@ def run(solver_dir: Path, out_dir: Path) -> dict[str, Any]:
     # The verdict above rests on keys the search fitted without the texts it is tested on. Once it
     # stands, the signs get their values from all the text the solver has (dev and val), read with
     # whole words of the reference and averaged over keys (decipher.word_model, since 0.15).
-    relative, probability = None, {}
+    probability = {}
     search_key = solver.key_dict(main["best_key"])
     if rare is not None:
-        reader = rare
-        # Since 0.16: many words that the reference lacks mean that it is a relative of the cipher's
-        # language, not the language itself. Then the signs are read by a model of such pairs.
-        if rare.new_word_rate > params.get("relative_new_words", float("inf")):
-            ph_file = solver_dir / "reference_phonemes.json"
-            ph = json.loads(ph_file.read_text()) if ph_file.exists() else None
-            vowels = frozenset(ph["vowels"]) if ph else frozenset()
-            words = None
-            if ph and params.get("sound_changes", False):
-                words = ReferenceWords(Counter(tuple(w) for t in ph["texts"] for w in t if w),
-                                       lambda w: spelling.spell(w, vowels.__contains__), vowels)
-            relative = reader = read_through_relative(solver, main["best_key"], dev.units + val.units, ref, params,
-                                                      seed=seed, reference=words, vowels=vowels)
+        reader = rare if relative is None else relative
         final = solver.key_dict(reader.key)
         probability = {s: float(reader.probability[i]) for i, s in enumerate(solver.signs)}
         hyps[0].sign_values = {s: [u] for s, u in final.items()}
@@ -721,7 +730,10 @@ def run(solver_dir: Path, out_dir: Path) -> dict[str, Any]:
             trusted = (shared is not None or relative.new_word_rate <= params.get("relative_max_new_words", 0.8)
                        if relative is not None
                        else rare.new_word_rate <= params.get("claim_max_new_words", 0.5))
-            p_claim = params.get("claim_probability", 0.99) if trusted else float("inf")
+            # Since 0.19 a claim through a relative needs a higher probability (relative_claim_probability): the
+            # model leaves out some of the ways in which related languages differ, so it is too sure of itself.
+            p_claim = p_sure if relative is None else max(p_sure, params.get("relative_claim_probability", 0.0))
+            p_claim = p_claim if trusted else float("inf")
             by_margin = set(final) - set(under) if relative is None else set()
             under = sorted(s for s in final if probability[s] < p_claim and not (
                 s in by_margin and final[s] == search_key[s] and probability[s] >= 0.9))
@@ -731,7 +743,7 @@ def run(solver_dir: Path, out_dir: Path) -> dict[str, Any]:
     if verdict != "inconclusive" and under:
         why = f"{margin_split} margin < {mthr} nats, or equally good restarts disagree"
         if relative is not None and verdict == "consistent":
-            why = (f"probability under the model of related languages < {params.get('claim_probability', 0.99)}, or "
+            why = (f"probability under the model of related languages < {p_claim}, or "
                    "the value rests on word endings or beginnings alone" if trusted else
                    "nearly all of the cipher's words are new to the reference, which supports no claims")
         elif rare is not None and verdict == "consistent":
@@ -750,6 +762,8 @@ def run(solver_dir: Path, out_dir: Path) -> dict[str, Any]:
         "vs_unknown_language": vs_unknown,
         "reading_adds_information": adds_info,
         "shared_words": None if shared is None else shared.to_dict(),
+        "settled_signs": settled if relative is not None else None,
+        "rests_on_older_test": rests_on_older_test,
         "reading_test": reading_test,
         "orthography_inference": ortho_inference,
         "spelling": spelling.to_dict() if spelling is not None else None,

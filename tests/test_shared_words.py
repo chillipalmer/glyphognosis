@@ -111,8 +111,26 @@ def test_the_verdict_rests_on_the_test_for_a_relative(tmp_path, monkeypatch):
     assert accepted["verdict"] == "consistent"
     assert set(accepted["underdetermined_signs"]) < set(accepted["search_key"])
     nats["value"] = math.log(100) - 0.1
-    refused = solver_phase.run(tmp_path / "solver_input", tmp_path / "refused")
-    assert refused["verdict"] == "partial"
+    params_file = tmp_path / "solver_input" / "params.json"
+    params = json.loads(params_file.read_text())
+
+    def run_with(**changes):
+        params_file.write_text(json.dumps(dict(params, **changes)))
+        return solver_phase.run(tmp_path / "solver_input", tmp_path / "again")
+
+    refused = run_with(either_reading_test=False)
+    assert refused["verdict"] == "partial" and not refused["rests_on_older_test"]
     assert set(refused["underdetermined_signs"]) == set(refused["search_key"])
     # the reading is the same; only whether it is trusted differs
     assert refused["hypotheses"][0]["sign_values"] == accepted["hypotheses"][0]["sign_values"]
+    # since 0.19 the older test is enough for a settled reading, and for no other
+    assert 0.0 < accepted["settled_signs"] <= 1.0
+    settled = run_with(min_settled_signs=accepted["settled_signs"])
+    assert settled["verdict"] == "consistent" and settled["rests_on_older_test"]
+    assert settled["underdetermined_signs"] == accepted["underdetermined_signs"]
+    assert run_with(min_settled_signs=accepted["settled_signs"] + 0.01)["verdict"] == "partial"
+    # and not if the older test finds too little either
+    assert run_with(min_settled_signs=0.0, min_reading_weight=1.1)["verdict"] == "partial"
+    # a claim through a relative needs the higher probability
+    unsure = set(settled["underdetermined_signs"])
+    assert all((p < 0.9999) == (s in unsure) for s, p in settled["sign_probability"].items())
