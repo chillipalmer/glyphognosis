@@ -585,6 +585,11 @@ related-languages-v3 and 55 others. The output lists `settled_signs` and
 `rests_on_older_test`. `either_reading_test: false` with
 `relative_claim_probability: 0.99` gives the verdict and claims of 0.18.
 
+On the held-out set related-languages-v4 complete readings rise from 37 to 45 of 90
+and right readings that claim nothing fall from 9 to 3; 96.9% of claims are right,
+just short of the target of 97%. The rule is only reached when the cipher is
+recognised as written in a relative of the reference (see BENCHMARKS.md).
+
 ## Hypothesis schema
 
 `hypotheses.model.Hypothesis` records script type, direction, language, sign
