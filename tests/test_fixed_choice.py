@@ -46,3 +46,22 @@ def test_word_signs_and_gaps_are_left_out():
     c = fixed_choice(units, {"A": "a", "W": "<word-sign>"}, "<word-sign>")
     assert c.own_sign == 1.0 and c.fixed == 0.0 and not c.values
     assert fixed_choice([], {}).own_sign == 1.0
+
+
+def test_run_refuses_a_syllabary_read_as_consonants(tmp_path):
+    from glyphognosis.experiments.runner import ExperimentConfig, run_experiment
+
+    def go(name, **kw):
+        cfg = ExperimentConfig(name=name, seed=4, n_inscriptions=250, n_reference_texts=1500, restarts=4, iters=8000,
+                               null_runs=4, decoy_runs=4, alpha=0.2, infer_orthography=True,
+                               script={"orthography": "syllabic_cv"},
+                               language={"n_consonants": 9, "n_vowels": 4, "n_stems": 150},
+                               orthography_hypotheses=["alphabetic", "abjad"], **kw)
+        s = run_experiment(cfg, tmp_path / name)["solver"]
+        claimed = s["orthography_inference"]["chosen_hypothesis"], len(s["underdetermined_signs"])
+        return s["verdict"], s["verdict_reason"], claimed
+
+    before, after = go("before", fixed_choice_test=False), go("after")
+    assert before[0] == "consistent" and before[2][0] == "abjad"  # every other test is passed
+    assert after[0] == "partial" and "wrong kind of spelling" in after[1]
+    assert after[2][1] > before[2][1]  # and the claims are gone
