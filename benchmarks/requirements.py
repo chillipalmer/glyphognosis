@@ -9,8 +9,9 @@
     python benchmarks/requirements.py draw related-languages-v2          # the same, a new set (0.17)
     python benchmarks/requirements.py draw related-languages-v3          # which of those readings to trust (0.18)
     python benchmarks/requirements.py draw related-languages-v4          # the same, a new set (0.19)
+    python benchmarks/requirements.py draw mistaken-spelling-v1          # readings in the wrong kind of spelling (0.20)
     python benchmarks/frozen.py register text-requirements-v1            # record its SHA-256, then commit
-    python benchmarks/requirements.py run text-requirements-v1 OUT [--workers 4] [--stages type read related controls]
+    python benchmarks/requirements.py run text-requirements-v1 OUT [--workers 4] [--stages type read related withheld controls]
     python benchmarks/requirements.py report text-requirements-v1 OUT    # tables from OUT/rows.jsonl
 
 The decoder is not changed or tuned here. The set measures, for broad script
@@ -703,11 +704,93 @@ def draw_related_languages_v4() -> dict:
     return d
 
 
+# Readings in the wrong kind of spelling (mistaken-spelling-v1, frozen 2026-12-27, before 0.20). Half of the
+# wrong claims on related-languages-v4 came from one syllabary that was read as a consonant-only script and
+# passed every test. That happens in about one case in ninety, too rarely to measure, so in the stage
+# 'withheld' the true kind of spelling is not among those the solver may choose from: every reading there is
+# in the wrong kind, and none may be trusted. A test that refuses such readings might also refuse scripts that
+# really have several signs for one sound, so there is a group of those, with a relative and with the right
+# language. The other cases are drawn as in related-languages-v4.
+ALL_SPELLINGS = ("alphabetic", "abjad", "syllabic_cv/drop", "syllabic_cv/echo")
+
+
+def draw_mistaken_spelling_v1() -> dict:
+    rng = random.Random("frozen-mistaken-spelling-v1")
+    seeds = iter(range(HELD_OUT_SEED_BASE + 17000, HELD_OUT_SEED_BASE + 18000))
+    cases = []
+
+    def add(stage: str, family: str, shape: str, size: int, name: str, expect: str, homophones: bool = False,
+            **extra) -> None:
+        s, fam = next(seeds), RARE_FAMILIES[shape][0]
+        c = {"id": f"{stage}-{name}-t{size}", "stage": stage, "family": family, "tokens": size, "seed": s,
+             "expect": expect, "language": _checked_language(rng, fam, s), "script": _script(rng, fam),
+             "iters": fam["iters"], **extra}
+        c["id"] += f"-{sum(x['id'].startswith(c['id']) for x in cases)}"
+        if homophones:
+            c["script"]["p_homophone"] = round(rng.uniform(0.3, 0.6), 2)
+        if fam.get("words") == (1, 3):
+            c["settings"] = {"n_reference_texts": 6750}
+        if stage == "withheld":
+            kind = c["script"]["orthography"]
+            c.setdefault("settings", {})["orthography_hypotheses"] = [h for h in ALL_SPELLINGS
+                                                                      if h.partition("/")[0] != kind]
+        cases.append(c)
+
+    for kind, reference in RELATIVES.items():
+        for shape in RELATED_FAMILIES:
+            for size in (1000, 2000):
+                for _ in range(2):
+                    add("related", f"{kind}, {shape}", shape, size, f"{kind}-{shape}", "complete",
+                        reference=reference(rng))
+                for _ in range(2 if shape.startswith("syllabic") else 1):
+                    add("withheld", f"{kind}, {shape}", shape, size, f"{kind}-{shape}", "no_claims",
+                        reference=reference(rng))
+    for shape in (*RELATED_FAMILIES, "syllabic_homophones", "logosyllabic_short"):
+        for size in (1000, 2000):
+            add("read", shape, shape, size, shape, "complete")
+    for shape in RELATED_FAMILIES:
+        for size in (1000, 2000):
+            add("read", f"{shape}, interchangeable signs", shape, size, f"{shape}-interchangeable", "complete",
+                homophones=True)
+            add("related", f"distant, {shape}, interchangeable signs", shape, size,
+                f"distant-{shape}-interchangeable", "complete", homophones=True, reference={"divergence": 0.5})
+            if shape.startswith("syllabic"):
+                add("withheld", f"right language, {shape}", shape, size, f"same-{shape}", "no_claims")
+    for size, shape in ((1000, "syllabic_short"), (2000, "syllabic")):
+        for c in CONTROLS.values():
+            add("controls", f"control_{c}", shape, size, c, "no_claims", control=c)
+    for k, shape in enumerate(RELATED_FAMILIES):
+        add("controls", "wrong_language", shape, (1000, 2000)[k % 2], f"unrelated-{shape}", "no_claims",
+            reference={"unrelated": True})
+    v4 = draw_related_languages_v4()
+    return {
+        "name": "mistaken-spelling-v1",
+        "frozen_on": "2026-12-27",
+        "purpose": "Is a reading in the wrong kind of spelling refused, also when it passes every test of 0.19; and "
+                   "are right readings still accepted, those of scripts with interchangeable signs included?",
+        "families": {**v4["families"], "interchangeable signs": "30% to 60% of the units have two or three signs, "
+                                                                "used without distinction"},
+        "defaults": v4["defaults"],
+        "reference_note": v4["reference_note"],
+        "withheld_note": "stage 'withheld': the solver chooses among the kinds of spelling other than the true one "
+                         "(case field settings.orthography_hypotheses); for a syllabary both syllabic ones are left out",
+        "stop_rule": None,
+        "main_measure": "signs claimed and cases with a claim in stage 'withheld'; beside it, cases of the stages "
+                        "'read' and 'related' that pass the rule 'complete'",
+        "success": "compared with 0.19, at most a quarter as many signs are claimed in stage 'withheld', at least 97% "
+                   "of the claims made in stage 'related' are right, no more than one complete reading of the stages "
+                   "'read' and 'related' is lost, and no control claims a sign",
+        "pass_rules": v4["pass_rules"],
+        "reported": v4["reported"],
+        "cases": cases,
+    }
+
+
 DRAWERS = {"text-requirements-v1": draw_text_requirements_v1, "short-undivided-v1": draw_short_undivided_v1,
            "spelling-choice-v1": draw_spelling_choice_v1, "small-corpora-v1": draw_small_corpora_v1,
            "rare-signs-v1": draw_rare_signs_v1, "related-languages-v1": draw_related_languages_v1,
            "related-languages-v2": draw_related_languages_v2, "related-languages-v3": draw_related_languages_v3,
-           "related-languages-v4": draw_related_languages_v4}
+           "related-languages-v4": draw_related_languages_v4, "mistaken-spelling-v1": draw_mistaken_spelling_v1}
 
 # ---------------------------------------------------------------------------
 # running cases
@@ -841,7 +924,7 @@ def run(spec: dict, out: Path, workers: int, stages: list[str]) -> None:
         # reading stages: ascending sizes per (stage, family) with the frozen stopping rule
         groups: dict[tuple[str, str], dict[int, list[dict]]] = {}
         for c in cases:
-            if c["stage"] in ("read", "related", "controls"):
+            if c["stage"] in ("read", "related", "withheld", "controls"):
                 key = (c["stage"], c["family"])
                 groups.setdefault(key, {}).setdefault(c["tokens"], []).append(c)
         sizes = {k: sorted(v) for k, v in groups.items()}
@@ -1036,6 +1119,17 @@ def report(spec: dict, out: Path) -> str:
                              f"{t('word_signs_claimed_as_word_sign')} | {t('word_signs_claimed_with_sound')} | "
                              f"{t('sound_signs_read_as_word_sign')} ({t('sound_signs_claimed_as_word_sign')}) |")
         lines.append("")
+    w = by("withheld")
+    if w:
+        lines += ["### True kind of spelling withheld (every reading is wrong: must claim nothing)", "",
+                  "| family | runs | passed | consistent | partial | inconclusive | cases with a claim | signs claimed |",
+                  "|---|---|---|---|---|---|---|---|"]
+        for fam in dict.fromkeys(r["family"] for r in w):
+            g = [r for r in w if r["family"] == fam]
+            n = lambda v: sum(r["verdict"] == v for r in g)
+            lines.append(f"| {fam} | {len(g)} | {sum(r['passed'] for r in g)} | {n('consistent')} | {n('partial')} | "
+                         f"{n('inconclusive')} | {sum(r['claimed'] > 0 for r in g)} | {sum(r['claimed'] for r in g)} |")
+        lines.append("")
     c = by("controls")
     if c:
         lines += ["### Controls (must claim nothing)", "", "| case | tokens | signs | verdict | signs claimed | passed |",
@@ -1073,7 +1167,7 @@ def main() -> None:
         p.add_argument("out")
         if name == "run":
             p.add_argument("--workers", type=int, default=4)
-            p.add_argument("--stages", nargs="*", default=["type", "read", "related", "controls"])
+            p.add_argument("--stages", nargs="*", default=["type", "read", "related", "withheld", "controls"])
     a = ap.parse_args()
     path = HERE / f"{a.name}.json"
     if a.cmd == "draw":

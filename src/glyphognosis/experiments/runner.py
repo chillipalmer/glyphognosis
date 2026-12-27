@@ -62,6 +62,7 @@ class ExperimentConfig:
     equivalence_tolerance: float = 0.01
     split: tuple[float, float, float] = (0.6, 0.2, 0.2)
     infer_orthography: bool = False  # blind level 2: the solver must choose the spelling convention itself
+    orthography_hypotheses: list[str] | None = None  # spellings the solver may choose from; None = all it knows
     moves: str = "heat_bath"  # search moves (0.13); "proposals" = 0.12 and earlier, see SubstitutionSolver
     run_moves: bool = True  # 0.14: some search steps redraw a whole recurring run of signs; see RunMoves
     convergence_nats: float = 3.0  # 0.14: restarts this close in total are equally good (0 = 0.13 behaviour)
@@ -190,6 +191,8 @@ def run_experiment(cfg: ExperimentConfig, run_dir: str | Path) -> dict[str, Any]
         "shared_words_test": cfg.shared_words_test, "either_reading_test": cfg.either_reading_test,
         "min_settled_signs": cfg.min_settled_signs, "relative_claim_probability": cfg.relative_claim_probability,
     }
+    if cfg.orthography_hypotheses:
+        params["orthography_hypotheses"] = list(cfg.orthography_hypotheses)
     (solver_dir / "params.json").write_text(json.dumps(params, indent=1))
 
     # --- evaluator side ------------------------------------------------------
