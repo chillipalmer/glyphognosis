@@ -80,6 +80,9 @@ class ExperimentConfig:
     either_reading_test: bool = True  # 0.19: or the older reading test passes and most signs are settled
     min_settled_signs: float = 0.7  # share of signs with one sure value that this needs
     relative_claim_probability: float = 0.9999  # 0.19: for claims through a relative (before: claim_probability)
+    fixed_choice_test: bool = True  # 0.20: refuse readings whose signs keep apart what the spelling leaves out
+    mistaken_own_sign: float = 0.2  # that is: less of the text than this in sounds with a sign of their own, and
+    mistaken_fixed_choice: float = 0.3  # at least this much where the surroundings fix which sign of a sound is used
     matched_search: bool = True  # 0.13: null/decoy tests compare equal search budgets; see solver_phase.observed_score
     word_signs: bool = True  # since 0.11: a sign may be read as a word-sign (no sound value); False = 0.10 behaviour
     spelling_search: bool = False  # experimental (0.10): also search the spelling family; not safe yet, see BENCHMARKS.md
@@ -190,6 +193,8 @@ def run_experiment(cfg: ExperimentConfig, run_dir: str | Path) -> dict[str, Any]
         "spelling_choice": cfg.spelling_choice, "check_sound_changes": cfg.check_sound_changes,
         "shared_words_test": cfg.shared_words_test, "either_reading_test": cfg.either_reading_test,
         "min_settled_signs": cfg.min_settled_signs, "relative_claim_probability": cfg.relative_claim_probability,
+        "fixed_choice_test": cfg.fixed_choice_test, "mistaken_own_sign": cfg.mistaken_own_sign,
+        "mistaken_fixed_choice": cfg.mistaken_fixed_choice,
     }
     if cfg.orthography_hypotheses:
         params["orthography_hypotheses"] = list(cfg.orthography_hypotheses)
@@ -271,7 +276,7 @@ def run_experiment(cfg: ExperimentConfig, run_dir: str | Path) -> dict[str, Any]
                  "n_dev": len(split.dev), "n_val": len(split.val), "n_test": len(split.test),
                  "split_method": split.method, "n_signs": len(truth_values),
                  "n_phonetic_signs": sum(1 for k in truth_kind.values() if k == "phonetic")},
-        "solver": {k: out.get(k) for k in ("scores", "null", "decoys", "vs_unknown_language", "shared_words", "settled_signs", "rests_on_older_test", "orthography_inference", "spelling_name", "spelling_search", "mean_sign_stability", "restarts_converged", "underdetermined_signs", "margin_threshold", "verdict", "verdict_reason", "lm")},
+        "solver": {k: out.get(k) for k in ("scores", "null", "decoys", "vs_unknown_language", "shared_words", "settled_signs", "rests_on_older_test", "fixed_choice", "orthography_inference", "spelling_name", "spelling_search", "mean_sign_stability", "restarts_converged", "underdetermined_signs", "margin_threshold", "verdict", "verdict_reason", "lm")},
         "metrics": metrics,
         "elapsed_seconds": round(time.time() - t0, 2),
     }
