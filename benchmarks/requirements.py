@@ -1027,7 +1027,7 @@ def report(spec: dict, out: Path) -> str:
         lines += ["", "*needs*: smallest size from which at least 9 of 10 corpora are named correctly at that "
                       "size and every larger one.", ""]
     for st, title in (("read", "Reading with the right language, spelling withheld"),
-                      ("related", "Reading with a related language, spelling withheld" if spec["name"].startswith("related-languages")
+                      ("related", "Reading with a related language, spelling withheld" if spec["name"].startswith(("related-languages", "mistaken-spelling"))
                        else f"Reading with a close relative (divergence {RELATED_DIVERGENCE}), spelling withheld")):
         rr = by(st)
         if not rr:

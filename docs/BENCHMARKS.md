@@ -34,13 +34,82 @@ language and the right script type.
    0.18, when many of the cipher's words look new or this test finds too little,
    another one is run: do the reference's words occur in text held out from the
    reading? Since 0.19 passing either test is enough, but the older one only if at
-   least 70% of the signs are settled.
+   least 70% of the signs are settled. Since 0.20 a reading is also refused if its signs
+   keep apart what its kind of spelling leaves out.
 4. **Search and margins:** at least two restarts must agree on the best
    reading (since 0.8.0, up to three times the restarts are run before giving
    up); each sign is claimed only if its value beats every alternative by
    3 nats on held-out text. Since 0.15, once all tests have passed, a value may
    also be claimed on its probability under the word model (at least 99%; see
    "Signs seen once or twice").
+
+## Readings in the wrong kind of spelling (mistaken-spelling-v1): 0.19 and 0.20
+
+```bash
+python benchmarks/requirements.py run mistaken-spelling-v1 out/mistaken   # about 5 hours on 4 cores
+```
+
+One change: a reading is refused if next to no sound has a sign of its own and the
+surroundings fix which of its signs is used (see "The wrong kind of spelling" in
+ARCHITECTURE.md). The set (`benchmarks/frozen/mistaken-spelling-v1.json`, commit 6f6dbf1)
+was drawn and registered before the decoder was changed; seeds 917000 and up. It has
+70 cases with a relative and 24 with the right language, 20 of these 94 in scripts where 30% to
+60% of the sounds have two or three interchangeable signs; 11 controls; and 54 cases in
+which the true kind of spelling is withheld from the solver, so that every reading is wrong.
+
+**No reading in the wrong kind of spelling is trusted any more, and no complete reading is
+lost. All targets are met, but the dangerous case is rare: the new test decided 5 of
+159 cases.**
+
+| target | 0.19 | 0.20 | met |
+|---|---|---|---|
+| true kind withheld: at most a quarter as many claims | 108 claims in 3 of 54 cases | 0 | yes |
+| at least 97% of claims through a relative right | 1,362/1,462 (93.2%) | 1,339/1,367 (98.0%) | yes |
+| at most one complete reading lost | 57/94 | 57/94 | yes |
+| no control claims a sign | 11/11 | 11/11 | yes |
+
+How the two columns were obtained: 0.20 was run on all 159 cases (commit 36ba7f1). The new
+test is the last one before the verdict and changes nothing else, so the versions can differ only
+where it refuses a reading. 0.19 was run on those 5 cases and on every 16th case of
+the set; the 10 cases of that sample came out identical in every reported figure. The 0.19
+figures for the other cases are taken from the run of 0.20.
+
+### The five refused readings
+
+| case | true kind | read as | signs read right | claims in 0.19 (right) | own sign | fixed |
+|---|---|---|---|---|---|---|
+| withheld, descendant, syllabic, 1,000 | syllabic | consonants only | 0% | 39 (0) | 0% | 90% |
+| withheld, descendant, syllabic_short, 1,000 | syllabic | consonants only | 0% | 31 (0) | 0% | 83% |
+| withheld, right language, syllabic_short, 2,000 | syllabic | consonants only | 0% | 38 (0) | 0% | 95% |
+| sister, syllabic_rich_short, 2,000 | syllabic | consonants only | 0% | 66 (0) | 0% | 96% |
+| distant, syllabic_short, interchangeable signs, 2,000 | syllabic | syllabic | 62% | 29 (23) | 14% | 39% |
+
+*own sign*: share of the text in sounds with a single sign; *fixed*: share of it where the
+surroundings fix which sign of a sound is used.
+
+### What the numbers say
+
+- **It happens without being provoked.** In the fourth case all kinds of spelling were
+  open to the solver, and it still chose the wrong one. Its 66 claims would have been two
+  thirds of all wrong claims through a relative.
+- **The fifth refusal is for another reason.** The kind of spelling is right there, but 38% of
+  the signs are misread. 23 right claims are lost along with 6 wrong ones; the reading was not complete.
+- **Interchangeable signs are not mistaken for it.** None of the 9 complete readings of such
+  scripts is refused. In the most extreme one, 13% of the text has a sound with a sign of
+  its own, and the choice is fixed in none of it.
+- **The other tests already stop most of these readings.** Of the 54 cases with the true kind
+  withheld, 0.19 refused 51. A wrong kind of spelling passes them only if the consonants
+  come out right.
+- **The margin was thin once.** A right reading (97%, sister language) had 21% of its text in
+  sounds with a sign of their own, where the limit is 20%, and a fixed choice in 79%, probably
+  because the relative has lost distinctions that the cipher keeps. With a relative that has lost
+  still more, a right reading would be refused.
+- **What remains.** 28 of the 1,367 claims through a relative are wrong, 7 of them in a
+  consonantal script with interchangeable signs that is half misread. In 29 of the 70 cases with
+  a relative fewer than 80% of the signs are read right.
+
+The run was interrupted once and resumed; the cases then in progress were started again.
+This set is now spent.
 
 ## Accepting a reading if either test passes (related-languages-v4): 0.18 and 0.19
 
@@ -2068,6 +2137,10 @@ right), not the convention choice.
 
 ## Changes and why
 
+- **0.20.0: a reading in the wrong kind of spelling is refused.** A syllabary read as
+  consonants only finds the reference's words and passed every test. Its signs for one
+  sound are not interchangeable, though, and that is now tested. On the held-out set the claims
+  that rest on a wrong kind of spelling fall from 174 to 0, and no complete reading is lost.
 - **0.19.0: a reading through a relative is trusted if either reading test
   passes.** The test of 0.18 refused right readings that the older one accepted. The
   older test now counts only if most signs are settled, and claims need a higher
@@ -2120,10 +2193,11 @@ right), not the convention choice.
 
 ## Known limitations (open work)
 
-1. **Relatives are read half of the time.** With only a relative known, 45 of 90
-   held-out cases are read completely (0.19). Most of the others read too few signs
-   right. A wrong kind of spelling can still pass every test when the cipher's words
-   then look like the reference's: one such case made half of all wrong claims.
+1. **Relatives are read half of the time.** With only a relative known, 36 of 70
+   held-out cases are read completely (0.20). Most of the others read too few signs
+   right. A wrong kind of spelling is now refused, but the right one is not looked for
+   again. Signs that are interchangeable but used by habit, one in each word, would be
+   taken for a wrong kind of spelling.
 2. **Rare signs in small corpora.** Since 0.15 signs seen once or twice are
    read right in 82% of cases (0.14: 66%) and about half of them are claimed.
    At 500 tokens it is 73%; many of the rest stand in a single short word that
