@@ -16,8 +16,9 @@ from typing import Any
 import numpy as np
 
 from ..corpus.io import load_corpus
+from ..decipher.fixed_choice import fixed_choice
 from ..decipher.lm import NgramLM
-from ..decipher.substitution import CipherText, SubstitutionSolver, converged, sign_margins, stability, to_hypothesis
+from ..decipher.substitution import WORD_SIGN, CipherText, SubstitutionSolver, converged, sign_margins, stability, to_hypothesis
 from ..decipher.related import ReferenceWords, SpellingTrial, read_through_relative
 from ..decipher.shared_words import shared_words
 from ..decipher.word_model import WordModel, read_rare_signs
@@ -633,6 +634,13 @@ def run(solver_dir: Path, out_dir: Path) -> dict[str, Any]:
     rests_on_older_test = (params.get("either_reading_test", False) and shared is not None and shared.nats < min_shared
                            and bool(adds_info.get("applicable")) and not adds_little
                            and settled >= params.get("min_settled_signs", 0.7))
+    # Since 0.20: in the wrong kind of spelling (a syllabary read as consonants only) a reading can find the
+    # reference's words and pass every test above. The signs then keep apart what the spelling leaves out.
+    reader = relative if relative is not None else rare
+    choice = fixed_choice(dev.units + val.units, solver.key_dict(main["best_key"] if reader is None else reader.key),
+                          WORD_SIGN, seed=seed)
+    mistaken_spelling = params.get("fixed_choice_test", False) and choice.mistaken(
+        params.get("mistaken_own_sign", 0.2), params.get("mistaken_fixed_choice", 0.3))
     if ortho_inference is not None and ortho_inference.get("none_of_these"):
         verdict = "inconclusive"
         reason = ("under none of the spelling conventions tried (" + ", ".join(ortho_inference["totals"])
@@ -688,6 +696,13 @@ def run(solver_dir: Path, out_dir: Path) -> dict[str, Any]:
         reason = ("held-out fit beats the null, but equally good restarts disagree on the values of signs "
                   f"covering {1 - token_stab:.0%} of the text")
         reading_withdrawn = True  # since 0.10.1: no sign claims under any partial verdict
+    elif mistaken_spelling:
+        verdict = "partial"
+        reason = ("the reading passes every other test, but probably in the wrong kind of spelling: only "
+                  f"{choice.own_sign:.0%} of the text stands for sounds with a sign of their own, and in "
+                  f"{choice.fixed:.0%} of it the choice among the signs of one sound is fixed by their surroundings, "
+                  "so they write something that this spelling leaves out; no sign value is claimed")
+        reading_withdrawn = True
     else:
         verdict = "consistent"
         reason = ("held-out fit beats the null and equally good restarts agree; this is predictive "
@@ -714,7 +729,6 @@ def run(solver_dir: Path, out_dir: Path) -> dict[str, Any]:
     probability = {}
     search_key = solver.key_dict(main["best_key"])
     if rare is not None:
-        reader = rare if relative is None else relative
         final = solver.key_dict(reader.key)
         probability = {s: float(reader.probability[i]) for i, s in enumerate(solver.signs)}
         hyps[0].sign_values = {s: [u] for s, u in final.items()}
@@ -764,6 +778,7 @@ def run(solver_dir: Path, out_dir: Path) -> dict[str, Any]:
         "shared_words": None if shared is None else shared.to_dict(),
         "settled_signs": settled if relative is not None else None,
         "rests_on_older_test": rests_on_older_test,
+        "fixed_choice": choice.to_dict(),
         "reading_test": reading_test,
         "orthography_inference": ortho_inference,
         "spelling": spelling.to_dict() if spelling is not None else None,

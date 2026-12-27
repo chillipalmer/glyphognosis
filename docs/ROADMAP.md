@@ -133,6 +133,13 @@ Complete readings 45 of 90 (0.18: 37), right readings without a claim 3 of 49 (9
 claims 96.9% right (96.2%; target 97%, missed). Controls claim nothing. Open: a wrong
 kind of spelling that passes every test; readings with too few signs right.
 
+Status (0.20.0, frozen set `mistaken-spelling-v1`): a reading whose signs keep apart what
+its kind of spelling leaves out is refused. With the true kind of spelling withheld, claims fall
+from 108 to 0; through a relative 98.0% of claims are right (0.19: 93.2%). No complete
+reading is lost and controls claim nothing. All targets met. Open: a refused reading
+of this sort often has the right consonants, which could start the search for the syllables;
+readings with too few signs right.
+
 ## M5. Unknown script type and spelling (blind levels 2 and 3)
 
 - Cipher-side likelihood that is comparable across script types and spelling conventions.

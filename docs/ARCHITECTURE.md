@@ -590,6 +590,41 @@ and right readings that claim nothing fall from 9 to 3; 96.9% of claims are righ
 just short of the target of 97%. The rule is only reached when the cipher is
 recognised as written in a relative of the reference (see BENCHMARKS.md).
 
+### The wrong kind of spelling (0.20)
+
+A reading can be in the wrong kind of spelling and still pass every test. When a
+syllabary is read as a script that writes consonants only, the signs for ta, ti and tu
+all get the value t. The consonants are then right, so the reference's words turn up,
+also in held-out text: on the known case the test of shared words gave 36 nats, where 4.6
+are enough. The values are wrong all the same, since none of these signs stands for t alone.
+
+What gives such a reading away is that it needs several signs for nearly every sound and
+cannot say why (`decipher/fixed_choice.py`). If they were interchangeable, any of them
+could stand anywhere. If they keep apart what the spelling leaves out, the word decides.
+
+- **For every value with several signs**, places with the same values before and after are
+  compared: do they have the same sign more often than signs dealt out at random would?
+  The choice counts as *fixed* if the agreement beyond chance is at least a quarter of the
+  most there could be, and at most 1% of 199 shuffles agree as well.
+- **A reading is refused** (verdict *partial*, no claims) if less than 20% of the text stands
+  for sounds with a sign of their own (`mistaken_own_sign`) and the choice is fixed in at least
+  30% of it (`mistaken_fixed_choice`).
+- **Both conditions are needed.** Scripts with many interchangeable signs meet the first but
+  not the second. Right readings through a relative often have a few sounds with a fixed
+  choice, because the relative has lost a distinction that the cipher keeps, but most of
+  their sounds still have a sign of their own.
+
+The test is made for every reading, through a relative or not, as the last one before the
+verdict *consistent*. The limits were chosen on readings of cases already used up and of new development
+cases; the 38 readings in a wrong kind of spelling among them were made by withholding the
+true kind. 30 of these were caught, the known case included; in the other 8, at least 70%
+of the words looked new, and the tests of 0.18 and 0.19 are there for those. None of the readings that
+were at least 80% right was refused. The output lists the figures under `fixed_choice`;
+`fixed_choice_test: false` gives the verdict of 0.19.
+
+What it cannot see: a script whose interchangeable signs are really used by habit, one in
+each word, looks the same as a mistaken spelling and is refused.
+
 ## Hypothesis schema
 
 `hypotheses.model.Hypothesis` records script type, direction, language, sign
