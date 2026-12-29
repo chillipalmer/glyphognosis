@@ -10,8 +10,9 @@
     python benchmarks/requirements.py draw related-languages-v3          # which of those readings to trust (0.18)
     python benchmarks/requirements.py draw related-languages-v4          # the same, a new set (0.19)
     python benchmarks/requirements.py draw mistaken-spelling-v1          # readings in the wrong kind of spelling (0.20)
+    python benchmarks/requirements.py draw second-look-v1               # reading again after such a refusal (0.21)
     python benchmarks/frozen.py register text-requirements-v1            # record its SHA-256, then commit
-    python benchmarks/requirements.py run text-requirements-v1 OUT [--workers 4] [--stages type read related withheld controls]
+    python benchmarks/requirements.py run text-requirements-v1 OUT [--workers 4] [--stages type read related refused withheld controls]
     python benchmarks/requirements.py report text-requirements-v1 OUT    # tables from OUT/rows.jsonl
 
 The decoder is not changed or tuned here. The set measures, for broad script
@@ -786,11 +787,79 @@ def draw_mistaken_spelling_v1() -> dict:
     }
 
 
+# Reading again after a refusal (second-look-v1, frozen 2026-12-29, before 0.21). Since 0.20 a reading whose signs
+# keep apart what its kind of spelling leaves out is refused, but the right kind was not looked for again. The
+# solver takes a syllabary for a consonant-only script by itself in a few cases in a hundred, too rarely to
+# measure, so in the stage 'refused' only the kinds that write single sounds are open to the first reading
+# (first_look_hypotheses), as in the stage 'withheld' of mistaken-spelling-v1. The second one, if there is one,
+# may use every kind. In the stage 'related' every kind is open from the start, as in ordinary use. The wrong
+# languages are given the most opportunity to do harm: a first reading in the wrong kind and then a second one.
+def draw_second_look_v1() -> dict:
+    rng = random.Random("frozen-second-look-v1")
+    seeds = iter(range(HELD_OUT_SEED_BASE + 18000, HELD_OUT_SEED_BASE + 19000))
+    cases = []
+    shapes = ("syllabic", "syllabic_short", "syllabic_rich_short")
+
+    def add(stage: str, family: str, shape: str, size: int, name: str, expect: str, first: bool = False,
+            **extra) -> None:
+        s, fam = next(seeds), RARE_FAMILIES[shape][0]
+        c = {"id": f"{stage}-{name}-t{size}", "stage": stage, "family": family, "tokens": size, "seed": s,
+             "expect": expect, "language": _checked_language(rng, fam, s), "script": _script(rng, fam),
+             "iters": fam["iters"], **extra}
+        c["id"] += f"-{sum(x['id'].startswith(c['id']) for x in cases)}"
+        if fam.get("words") == (1, 3):
+            c["settings"] = {"n_reference_texts": 6750}
+        if first:
+            c.setdefault("settings", {})["first_look_hypotheses"] = ["alphabetic", "abjad"]
+        cases.append(c)
+
+    kinds = {**RELATIVES, "same": lambda rng: {}}
+    for kind, reference in kinds.items():
+        for shape in shapes:
+            for size in (1000, 2000):
+                for _ in range(2):
+                    add("refused", f"{kind}, {shape}", shape, size, f"{kind}-{shape}", "complete", first=True,
+                        reference=reference(rng))
+                if kind != "same":
+                    add("related", f"{kind}, {shape}", shape, size, f"{kind}-{shape}", "complete",
+                        reference=reference(rng))
+    for c in CONTROLS.values():
+        add("controls", f"control_{c}", "syllabic_short", 1000, c, "no_claims", first=True, control=c)
+    for shape in shapes:
+        for size in (1000, 2000):
+            add("controls", "wrong_language", shape, size, f"unrelated-{shape}", "no_claims", first=True,
+                reference={"unrelated": True})
+    v4 = draw_related_languages_v4()
+    return {
+        "name": "second-look-v1",
+        "frozen_on": "2026-12-29",
+        "purpose": "When a syllabary has been read as a script of single sounds and that reading is refused, does "
+                   "reading it again in the other kinds of spelling lead to a complete and right reading; and do "
+                   "wrong languages and signs without language stay unread?",
+        "families": {**{k: v4["families"][k] for k in (*RELATIVES, *shapes)}, "same": "the right language"},
+        "defaults": v4["defaults"],
+        "reference_note": v4["reference_note"],
+        "refused_note": "stage 'refused' and controls: only the alphabetic and the consonant-only spelling are open "
+                        "to the first reading (case field settings.first_look_hypotheses). Before 0.21 there is no "
+                        "second reading, so no case of the stage 'refused' can be complete. For the other stages the "
+                        "result before 0.21 is the first reading's, which the output keeps",
+        "stop_rule": None,
+        "main_measure": "of the cases of stage 'refused' in which a second reading is made, those that pass the rule "
+                        "'complete'",
+        "success": "at least a third of the second readings in stage 'refused' are complete, at least 97% of the claims "
+                   "made in the stages 'refused' and 'related' are right, and no control claims a sign",
+        "pass_rules": v4["pass_rules"],
+        "reported": v4["reported"],
+        "cases": cases,
+    }
+
+
 DRAWERS = {"text-requirements-v1": draw_text_requirements_v1, "short-undivided-v1": draw_short_undivided_v1,
            "spelling-choice-v1": draw_spelling_choice_v1, "small-corpora-v1": draw_small_corpora_v1,
            "rare-signs-v1": draw_rare_signs_v1, "related-languages-v1": draw_related_languages_v1,
            "related-languages-v2": draw_related_languages_v2, "related-languages-v3": draw_related_languages_v3,
-           "related-languages-v4": draw_related_languages_v4, "mistaken-spelling-v1": draw_mistaken_spelling_v1}
+           "related-languages-v4": draw_related_languages_v4, "mistaken-spelling-v1": draw_mistaken_spelling_v1,
+           "second-look-v1": draw_second_look_v1}
 
 # ---------------------------------------------------------------------------
 # running cases
@@ -883,6 +952,8 @@ def run_read_case(args: tuple[dict, dict, str]) -> dict:
         ws = m.get("word_signs")  # since 0.11 (reported only; the frozen pass rule is unchanged)
         if m.get("by_count"):  # since 0.15 (reported; the main measure of rare-signs-v1)
             row["by_count"] = m["by_count"]
+        if sol.get("second_look"):  # since 0.21
+            row["second_look"] = {k: v for k, v in sol["second_look"].items() if k != "sign_values"}
         if ws is not None:
             row.update(word_signs=ws, word_signs_claimed_with_sound=ws["word_signs_claimed_with_sound"],
                        sound_signs_claimed_as_word_sign=ws["sound_signs_claimed_as_word_sign"])
@@ -924,7 +995,7 @@ def run(spec: dict, out: Path, workers: int, stages: list[str]) -> None:
         # reading stages: ascending sizes per (stage, family) with the frozen stopping rule
         groups: dict[tuple[str, str], dict[int, list[dict]]] = {}
         for c in cases:
-            if c["stage"] in ("read", "related", "withheld", "controls"):
+            if c["stage"] in ("read", "related", "refused", "withheld", "controls"):
                 key = (c["stage"], c["family"])
                 groups.setdefault(key, {}).setdefault(c["tokens"], []).append(c)
         sizes = {k: sorted(v) for k, v in groups.items()}
@@ -1027,8 +1098,9 @@ def report(spec: dict, out: Path) -> str:
         lines += ["", "*needs*: smallest size from which at least 9 of 10 corpora are named correctly at that "
                       "size and every larger one.", ""]
     for st, title in (("read", "Reading with the right language, spelling withheld"),
-                      ("related", "Reading with a related language, spelling withheld" if spec["name"].startswith(("related-languages", "mistaken-spelling"))
-                       else f"Reading with a close relative (divergence {RELATED_DIVERGENCE}), spelling withheld")):
+                      ("related", "Reading with a related language, spelling withheld" if spec["name"].startswith(("related-languages", "mistaken-spelling", "second-look"))
+                       else f"Reading with a close relative (divergence {RELATED_DIVERGENCE}), spelling withheld"),
+                      ("refused", "Reading again after a first reading in the wrong kind of spelling")):
         rr = by(st)
         if not rr:
             continue
@@ -1130,6 +1202,16 @@ def report(spec: dict, out: Path) -> str:
             lines.append(f"| {fam} | {len(g)} | {sum(r['passed'] for r in g)} | {n('consistent')} | {n('partial')} | "
                          f"{n('inconclusive')} | {sum(r['claimed'] > 0 for r in g)} | {sum(r['claimed'] for r in g)} |")
         lines.append("")
+    looks = [r for r in rows if r.get("second_look")]
+    if looks:
+        lines += ["### Second readings", "", "| case | first reading | second reading | verdict | signs read right | "
+                  "claimed (right) | complete |", "|---|---|---|---|---|---|---|"]
+        for r in looks:
+            k = r["second_look"]
+            lines.append(f"| {r['id']} | {k['refused']} | {k['read_as']} | {k['verdict']} | "
+                         f"{_f(r.get('reading_accuracy')) if k['trusted'] else 'not trusted'} | {r['claimed']} "
+                         f"({_f(r.get('claimed_accuracy'))}) | {'yes' if r['expect'] == 'complete' and r['passed'] else 'no'} |")
+        lines.append("")
     c = by("controls")
     if c:
         lines += ["### Controls (must claim nothing)", "", "| case | tokens | signs | verdict | signs claimed | passed |",
@@ -1167,7 +1249,7 @@ def main() -> None:
         p.add_argument("out")
         if name == "run":
             p.add_argument("--workers", type=int, default=4)
-            p.add_argument("--stages", nargs="*", default=["type", "read", "related", "withheld", "controls"])
+            p.add_argument("--stages", nargs="*", default=["type", "read", "related", "refused", "withheld", "controls"])
     a = ap.parse_args()
     path = HERE / f"{a.name}.json"
     if a.cmd == "draw":

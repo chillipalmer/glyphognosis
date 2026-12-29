@@ -50,5 +50,9 @@
  "mistaken-spelling-v1": {
   "sha256": "26e0dd039007bc364edef2f09672a079542685c5a9e9053b5f092ceda9114757",
   "file": "mistaken-spelling-v1.json"
+ },
+ "second-look-v1": {
+  "sha256": "6c12e68c78123e6fad2fdcf6bb7400b6caa5618781177811df4624b51caa527a",
+  "file": "second-look-v1.json"
  }
 }
