@@ -93,8 +93,8 @@ run, which the output keeps. In the 21 cases that is a refusal without claims.
   ended in *none of these*. On the earlier sets about 3 syllabaries in 100 were taken for
   consonant-only scripts. Of four such cases that led to a second look during development, one became
   complete (87% of the signs right, 67 claims, 66 of them right); the other three stayed refused.
-- **The controls did not test the second look itself.** All 9 failed the first reading's tests, so none
-  was read twice.
+- **The controls hardly tested the second look itself.** Only one of the 9, an unrelated language, was
+  read twice. The second reading was rightly refused too.
 
 The run was finished without a crash. This set is now spent.
 
