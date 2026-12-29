@@ -140,6 +140,12 @@ reading is lost and controls claim nothing. All targets met. Open: a refused rea
 of this sort often has the right consonants, which could start the search for the syllables;
 readings with too few signs right.
 
+Status (0.21.0, frozen set `second-look-v1`): after such a refusal the text is read again in the other
+kinds of spelling. 16 of 21 second readings are complete, 97.9% of claims right, controls claim nothing.
+All targets met. The refused consonants gave the search no useful start. Open: readings through
+a relative with too few signs right. There the score often prefers a wrong key to the true one, and
+sampling from the true key sometimes finds a much more probable reading than the search did.
+
 ## M5. Unknown script type and spelling (blind levels 2 and 3)
 
 - Cipher-side likelihood that is comparable across script types and spelling conventions.

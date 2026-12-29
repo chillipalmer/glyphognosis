@@ -9,7 +9,7 @@ held-out evidence, and say plainly when the evidence is not enough.
 
 ## Status
 
-Version 0.20. What works today:
+Version 0.21. What works today:
 
 - **Corpus layer**: a universal inscription schema (nested segments, explicit
   reading orders, damaged/missing/uncertain signs, alternatives, spatial boxes,
@@ -69,7 +69,9 @@ tokens). Since 0.19 such a reading is trusted if words of the relative
 occur in text held out from it, or if it adds information and most of its signs are
 settled. Since 0.20 a reading in the wrong kind of spelling, such as a syllabary read as
 consonants only, is caught by its signs: those given the same sound are not interchangeable.
-2.0% of the claims made with a relative were wrong (0.19: 6.8%).
+2.0% of the claims made with a relative were wrong (0.19: 6.8%). Since 0.21 the text is then
+read again in the other kinds of spelling: 16 of 21 such second readings were complete on a new
+held-out set, though in ordinary use a second reading is rarely needed.
 
 Historical corpora are not included. See [docs/ROADMAP.md](docs/ROADMAP.md).
 Results count only on held-out cases, frozen before the change they judge:

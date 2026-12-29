@@ -625,6 +625,38 @@ were at least 80% right was refused. The output lists the figures under `fixed_c
 What it cannot see: a script whose interchangeable signs are really used by habit, one in
 each word, looks the same as a mistaken spelling and is refused.
 
+### A second look (0.21)
+
+Up to 0.20 a refusal of this kind was the end, although the reading that was refused said what
+was wrong with it. Now the text is read again (`run` in `experiments/solver_phase.py`):
+
+- **When.** The reading is not trusted, for whatever reason, and its signs keep apart what its
+  kind of spelling leaves out (the two limits above). If *none of these* was the answer, every
+  kind has failed already and there is no second look.
+- **How.** The same procedure from the start, with every spelling except the refused kind.
+- **What counts.** The second reading has to pass every test, as the first one had to. If it
+  does not, the first refusal stands and nothing is claimed. A reading that was trusted at once
+  is never looked at again, so nothing changes there.
+
+The output keeps the refused reading's reason and the second reading, trusted or not, under
+`second_look`; `second_look: false` gives the verdict of 0.20. `first_look_hypotheses` limits the
+spellings open to the first reading and exists for tests only.
+
+**Starting from the refused consonants was tried and left out.** When a syllabary is read as
+consonants only, the consonants are often right, so the search for the syllables could start
+from them, with only the vowels left to find. On development cases this did not help:
+
+- Of 12 syllabaries of earlier sets that some version had read as consonants only, the refused
+  reading had the consonants right in less than half of the text in 7. In 11 of the 12 the usual search
+  for syllables had more consonants right than the refused reading.
+- Even with every consonant given correctly, only 5 of 13 such cases and 2 of 18 new development
+  cases gained 10 points or more in signs read right, and one of these 31 rose above 80%.
+- In 8 paired readings, the start from the consonants changed the share of signs read right by
+  less than one point on average (between 3 points worse and 4 better).
+
+So the refused reading knows nothing that the search for syllables does not find by itself. What
+was missing was to look for the syllables again.
+
 ## Hypothesis schema
 
 `hypotheses.model.Hypothesis` records script type, direction, language, sign
