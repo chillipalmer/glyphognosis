@@ -27,6 +27,9 @@ from ..spelling import Spelling, spell_texts
 from ..stats.baselines import surrogate
 
 
+HYPOTHESES = ("alphabetic", "abjad", "syllabic_cv/drop", "syllabic_cv/echo")  # the spellings tried by default
+
+
 def _reference_units(ref: list[list[list[str]]], dividers: bool) -> list[list[str]]:
     if dividers:
         return [w for t in ref for w in t if w]
@@ -397,7 +400,7 @@ def infer_orthography(solver_dir: Path, dev: CipherText, val: CipherText, params
     vowels = set(data["vowels"])
     is_vowel = vowels.__contains__
     rows = []
-    for hyp in params.get("orthography_hypotheses", ["alphabetic", "abjad", "syllabic_cv/drop", "syllabic_cv/echo"]):
+    for hyp in params.get("orthography_hypotheses", HYPOTHESES):
         kind, _, coda = hyp.partition("/")
         ref = [[to_units(w, kind, is_vowel, coda=coda or "drop") for w in t] for t in data["texts"]]
         ref_units = _reference_units(ref, params["use_dividers"])
@@ -485,7 +488,41 @@ def infer_orthography(solver_dir: Path, dev: CipherText, val: CipherText, params
 
 
 def run(solver_dir: Path, out_dir: Path) -> dict[str, Any]:
+    """Read the cipher, test the reading and write ``solver_output.json``.
+
+    Since 0.21 (``second_look``): a reading that is not trusted and that looks like the wrong kind of
+    spelling (``decipher.fixed_choice``) is not the end. The text is read again without that kind of
+    spelling. The second reading has to pass every test the first one had to; if it does not, the first
+    refusal stands, and nothing is claimed.
+    """
     params = json.loads((solver_dir / "params.json").read_text())
+    first_params, every = params, params.get("orthography_hypotheses", list(HYPOTHESES))
+    if params.get("first_look_hypotheses"):  # for tests: a first reading that has to be in the wrong kind
+        first_params = dict(params, orthography_hypotheses=params["first_look_hypotheses"])
+    payload = _read(solver_dir, first_params)
+    inference = payload["orthography_inference"]
+    # With "none of these" every kind of spelling has failed already, so there is nothing left to look at.
+    if (params.get("second_look", False) and inference and not inference["none_of_these"]
+            and payload["verdict"] != "consistent" and payload["fixed_choice"]["mistaken"]):
+        refused = payload["spelling_name"]
+        kind = payload["spelling"]["kind"]
+        others = [h for h in every if h.partition("/")[0] != kind]
+        if len(others) > 1:  # a choice between spellings needs two
+            second = _read(solver_dir, dict(params, orthography_hypotheses=others))
+            trusted = second["verdict"] == "consistent"
+            look = {"refused": refused, "refused_verdict": payload["verdict"],
+                    "refused_reason": payload["verdict_reason"], "read_as": second["spelling_name"],
+                    "verdict": second["verdict"], "verdict_reason": second["verdict_reason"], "trusted": trusted,
+                    "sign_values": second["hypotheses"][0]["sign_values"]}
+            payload = second if trusted else payload
+            payload["second_look"] = look
+    out_dir.mkdir(parents=True, exist_ok=True)
+    (out_dir / "solver_output.json").write_text(json.dumps(payload, indent=1, default=float))
+    return payload
+
+
+def _read(solver_dir: Path, params: dict) -> dict[str, Any]:
+    """One reading of the cipher with its tests and verdict."""
     dev_c = load_corpus(solver_dir / "dev.json")
     val_c = load_corpus(solver_dir / "val.json")
     dividers = params["use_dividers"]
@@ -639,8 +676,8 @@ def run(solver_dir: Path, out_dir: Path) -> dict[str, Any]:
     reader = relative if relative is not None else rare
     choice = fixed_choice(dev.units + val.units, solver.key_dict(main["best_key"] if reader is None else reader.key),
                           WORD_SIGN, seed=seed)
-    mistaken_spelling = params.get("fixed_choice_test", False) and choice.mistaken(
-        params.get("mistaken_own_sign", 0.2), params.get("mistaken_fixed_choice", 0.3))
+    looks_mistaken = choice.mistaken(params.get("mistaken_own_sign", 0.2), params.get("mistaken_fixed_choice", 0.3))
+    mistaken_spelling = params.get("fixed_choice_test", False) and looks_mistaken
     if ortho_inference is not None and ortho_inference.get("none_of_these"):
         verdict = "inconclusive"
         reason = ("under none of the spelling conventions tried (" + ", ".join(ortho_inference["totals"])
@@ -765,8 +802,7 @@ def run(solver_dir: Path, out_dir: Path) -> dict[str, Any]:
                     "; the word model supports no claims, since most of the cipher's words are new to the reference")
         reason += f"; {len(under)} of {len(margins)} signs remain underdetermined ({why})"
 
-    out_dir.mkdir(parents=True, exist_ok=True)
-    payload = {
+    return {
         "hypotheses": [h.to_dict() for h in hyps],
         "baseline_keys": {"frequency_rank": solver.key_dict(main["freq_key"]),
                           "random": solver.key_dict(main["rand_key"])},
@@ -778,7 +814,8 @@ def run(solver_dir: Path, out_dir: Path) -> dict[str, Any]:
         "shared_words": None if shared is None else shared.to_dict(),
         "settled_signs": settled if relative is not None else None,
         "rests_on_older_test": rests_on_older_test,
-        "fixed_choice": choice.to_dict(),
+        "fixed_choice": dict(choice.to_dict(), mistaken=looks_mistaken),
+        "second_look": None,
         "reading_test": reading_test,
         "orthography_inference": ortho_inference,
         "spelling": spelling.to_dict() if spelling is not None else None,
@@ -815,5 +852,3 @@ def run(solver_dir: Path, out_dir: Path) -> dict[str, Any]:
         "dev_sign_counts": dict(Counter(s for u in dev.units for s in u if s is not None)),
         "val_sign_counts": dict(Counter(s for u in val.units for s in u if s is not None)),
     }
-    (out_dir / "solver_output.json").write_text(json.dumps(payload, indent=1, default=float))
-    return payload

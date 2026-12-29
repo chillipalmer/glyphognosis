@@ -63,6 +63,7 @@ class ExperimentConfig:
     split: tuple[float, float, float] = (0.6, 0.2, 0.2)
     infer_orthography: bool = False  # blind level 2: the solver must choose the spelling convention itself
     orthography_hypotheses: list[str] | None = None  # spellings the solver may choose from; None = all it knows
+    first_look_hypotheses: list[str] | None = None  # for tests of second_look: the spellings open to the first reading
     moves: str = "heat_bath"  # search moves (0.13); "proposals" = 0.12 and earlier, see SubstitutionSolver
     run_moves: bool = True  # 0.14: some search steps redraw a whole recurring run of signs; see RunMoves
     convergence_nats: float = 3.0  # 0.14: restarts this close in total are equally good (0 = 0.13 behaviour)
@@ -83,6 +84,7 @@ class ExperimentConfig:
     fixed_choice_test: bool = True  # 0.20: refuse readings whose signs keep apart what the spelling leaves out
     mistaken_own_sign: float = 0.2  # that is: less of the text than this in sounds with a sign of their own, and
     mistaken_fixed_choice: float = 0.3  # at least this much where the surroundings fix which sign of a sound is used
+    second_look: bool = True  # 0.21: a reading refused for its kind of spelling is followed by one in the other kinds
     matched_search: bool = True  # 0.13: null/decoy tests compare equal search budgets; see solver_phase.observed_score
     word_signs: bool = True  # since 0.11: a sign may be read as a word-sign (no sound value); False = 0.10 behaviour
     spelling_search: bool = False  # experimental (0.10): also search the spelling family; not safe yet, see BENCHMARKS.md
@@ -195,9 +197,12 @@ def run_experiment(cfg: ExperimentConfig, run_dir: str | Path) -> dict[str, Any]
         "min_settled_signs": cfg.min_settled_signs, "relative_claim_probability": cfg.relative_claim_probability,
         "fixed_choice_test": cfg.fixed_choice_test, "mistaken_own_sign": cfg.mistaken_own_sign,
         "mistaken_fixed_choice": cfg.mistaken_fixed_choice,
+        "second_look": cfg.second_look,
     }
     if cfg.orthography_hypotheses:
         params["orthography_hypotheses"] = list(cfg.orthography_hypotheses)
+    if cfg.first_look_hypotheses:
+        params["first_look_hypotheses"] = list(cfg.first_look_hypotheses)
     (solver_dir / "params.json").write_text(json.dumps(params, indent=1))
 
     # --- evaluator side ------------------------------------------------------
@@ -276,7 +281,7 @@ def run_experiment(cfg: ExperimentConfig, run_dir: str | Path) -> dict[str, Any]
                  "n_dev": len(split.dev), "n_val": len(split.val), "n_test": len(split.test),
                  "split_method": split.method, "n_signs": len(truth_values),
                  "n_phonetic_signs": sum(1 for k in truth_kind.values() if k == "phonetic")},
-        "solver": {k: out.get(k) for k in ("scores", "null", "decoys", "vs_unknown_language", "shared_words", "settled_signs", "rests_on_older_test", "fixed_choice", "orthography_inference", "spelling_name", "spelling_search", "mean_sign_stability", "restarts_converged", "underdetermined_signs", "margin_threshold", "verdict", "verdict_reason", "lm")},
+        "solver": {k: out.get(k) for k in ("scores", "null", "decoys", "vs_unknown_language", "shared_words", "settled_signs", "rests_on_older_test", "fixed_choice", "second_look", "orthography_inference", "spelling_name", "spelling_search", "mean_sign_stability", "restarts_converged", "underdetermined_signs", "margin_threshold", "verdict", "verdict_reason", "lm")},
         "metrics": metrics,
         "elapsed_seconds": round(time.time() - t0, 2),
     }
