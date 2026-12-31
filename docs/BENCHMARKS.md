@@ -35,13 +35,68 @@ language and the right script type.
    another one is run: do the reference's words occur in text held out from the
    reading? Since 0.19 passing either test is enough, but the older one only if at
    least 70% of the signs are settled. Since 0.20 a reading is also refused if its signs
-   keep apart what its kind of spelling leaves out.
+   keep apart what its kind of spelling leaves out. Since 0.21 it is then read again in
+   the other kinds of spelling, and that reading has to pass all the same tests.
 4. **Search and margins:** at least two restarts must agree on the best
    reading (since 0.8.0, up to three times the restarts are run before giving
    up); each sign is claimed only if its value beats every alternative by
    3 nats on held-out text. Since 0.15, once all tests have passed, a value may
    also be claimed on its probability under the word model (at least 99%; see
    "Signs seen once or twice").
+
+## Reading again after a refusal (second-look-v1): 0.20 and 0.21
+
+```bash
+python benchmarks/requirements.py run second-look-v1 out/second   # about 4 hours on 4 cores
+```
+
+One change: a reading that is not trusted and whose signs keep apart what its kind of
+spelling leaves out is followed by a second reading without that kind (see "A second look" in
+ARCHITECTURE.md). The set (`benchmarks/frozen/second-look-v1.json`, commit b58bb40; seeds
+918000 and up) was drawn and registered before the final code (commit 98add03) was fixed, and run
+once. By itself the solver takes a syllabary for a consonant-only script too rarely to measure
+the change, so in the 48 cases of the stage *refused* the first reading may use only the alphabetic and
+the consonant-only spelling. The second may use all but the refused kind. In the 18 cases of the
+stage *related* every kind is open from the start. There are 9 controls.
+
+**All targets are met: 16 of 21 second readings are complete and right. In ordinary use a second
+look is rare, though, and in the 18 ordinary cases it gained nothing.**
+
+| target | result | met |
+|---|---|---|
+| at least a third of the second readings in stage *refused* complete | 16/21 | yes |
+| at least 97% of the claims in stages *refused* and *related* right | 1,280/1,307 (97.9%) | yes |
+| no control claims a sign | 9/9 | yes |
+
+0.20 was not run separately: it has no second reading, so its result is the first reading of the same
+run, which the output keeps. In the 21 cases that is a refusal without claims.
+
+| stage *refused*, reference | cases | second readings | trusted | complete | claims (right) |
+|---|---|---|---|---|---|
+| descendant | 12 | 4 | 3 | 3 | 147 (147) |
+| distant descendant | 12 | 1 | 1 | 1 | 30 (30) |
+| sister | 12 | 8 | 7 | 5 | 283 (277) |
+| the right language | 12 | 8 | 7 | 7 | 397 (397) |
+
+### What the numbers say
+
+- **A second reading is mostly a good one.** This is partly selection: a text is looked at again
+  only if the first reading gets far enough to be judged. In 17 of the other 27 cases no kind open to the first
+  reading passed its tests (*none of these*), and in 9 it was refused without the mark of a wrong kind.
+- **Two second readings are trusted without being complete**: 71% and 78% of the signs right, with 39 of 43
+  and 10 of 11 claims right, both through a sister language.
+- **One first reading was wrong and trusted** (*the right language, syllabic*, 2,000 tokens): a syllabary
+  read as consonants only, 13 claims, all wrong. The test of 0.20 did not see it: 5% of the text is in
+  sounds with a sign of their own, but the choice is fixed in only 11% (limit 30%). The true kind was
+  closed to that reading; what 0.21 does is not involved.
+- **In ordinary use little changes.** In the stage *related* one case of 18 got a second look, and it
+  ended in *none of these*. On the earlier sets about 3 syllabaries in 100 were taken for
+  consonant-only scripts. Of four such cases that led to a second look during development, one became
+  complete (87% of the signs right, 67 claims, 66 of them right); the other three stayed refused.
+- **The controls hardly tested the second look itself.** Only one of the 9, an unrelated language, was
+  read twice. The second reading was rightly refused too.
+
+The run was finished without a crash. This set is now spent.
 
 ## Readings in the wrong kind of spelling (mistaken-spelling-v1): 0.19 and 0.20
 
@@ -2137,6 +2192,10 @@ right), not the convention choice.
 
 ## Changes and why
 
+- **0.21.0: a second look after a refusal.** A syllabary taken for a consonant-only script was
+  refused and left unread. It is now read again in the other kinds of spelling, with the same tests:
+  16 of 21 such readings on the held-out set are complete. Starting that search from the refused
+  reading's consonants was tried first and did not help (ARCHITECTURE.md).
 - **0.20.0: a reading in the wrong kind of spelling is refused.** A syllabary read as
   consonants only finds the reference's words and passed every test. Its signs for one
   sound are not interchangeable, though, and that is now tested. On the held-out set the claims
@@ -2195,7 +2254,7 @@ right), not the convention choice.
 
 1. **Relatives are read half of the time.** With only a relative known, 36 of 70
    held-out cases are read completely (0.20). Most of the others read too few signs
-   right. A wrong kind of spelling is now refused, but the right one is not looked for
+   right. A wrong kind of spelling is refused, and since 0.21 the others are tried
    again. Signs that are interchangeable but used by habit, one in each word, would be
    taken for a wrong kind of spelling.
 2. **Rare signs in small corpora.** Since 0.15 signs seen once or twice are
